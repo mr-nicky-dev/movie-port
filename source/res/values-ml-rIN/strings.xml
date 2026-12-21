@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exo_play_error_hint">അസാധാരണമായ പ്ലേബാക്ക് അല്ലെങ്കിൽ നെറ്റ്‌വർക്ക് ലഭ്യമല്ല</string>
+    <string name="hint_replay_list">പുതുക്കുക</string>
+    <string name="str_playing_with_traffi">വീഡിയോകൾ പ്ലേ ചെയ്യാൻ മൊബൈൽ ഡാറ്റ ഉപയോഗിക്കുക</string>
+    <string name="str_string_loading">ആവേശം തുടങ്ങുകയാണ്</string>
+    <string name="str_wait">കാത്തിരിക്കൂ...</string>
+    <string name="text_cannel1">റദ്ദാക്കുക</string>
+    <string name="text_sure1">സ്ഥിരീകരിക്കുക</string>
+</resources>

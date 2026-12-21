@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:background="@android:color/transparent" android:descendantFocusability="blocksDescendants" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <View android:id="@id/video_top_ad" android:background="#ff000000" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="40.0dip" />
+    <master.flame.danmaku.ui.widget.DanmakuView android:id="@id/sv_danmaku" android:background="@android:color/transparent" android:clickable="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="@dimen/dp_25" />
+</RelativeLayout>

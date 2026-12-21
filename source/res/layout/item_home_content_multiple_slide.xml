@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:tag="layout/item_home_content_multiple_slide_0" android:background="@color/theme_bg_color" android:layout_width="fill_parent" android:layout_height="@dimen/dp_200"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <View android:background="@drawable/bg_home_top_gradient" android:layout_width="fill_parent" android:layout_height="@dimen/dp_100" />
+    <com.moviecine.movieid.widgets.BannerView android:id="@id/home_banner" android:layout_width="fill_parent" android:layout_height="@dimen/dp_200" />
+</RelativeLayout>

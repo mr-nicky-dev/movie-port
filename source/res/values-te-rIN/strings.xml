@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exo_play_error_hint">అసాధారణ ప్లేబ్యాక్ లేదా నెట్‌వర్క్ లభ్యత</string>
+    <string name="hint_replay_list">పునఃప్రత్యాపించు</string>
+    <string name="str_playing_with_traffi">మొబైల్ డేటాను ఉపయోగించి ప్లే చేస్తోంది</string>
+    <string name="str_string_loading">ఉత్కంఠ మొదలవుతుంది.</string>
+    <string name="str_wait">దయచేసి వేచి ఉండండి...</string>
+    <string name="text_cannel1">రద్దు చేయండి</string>
+    <string name="text_sure1">నిర్ధారించండి</string>
+</resources>

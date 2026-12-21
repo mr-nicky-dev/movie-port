@@ -17,6 +17,7 @@ Yang dilakukan di repo ini adalah **porting jalannya aplikasi ke Linux** lewat r
 - `desktop/movie-pp-cine.png` — ikon.
 - `config/` — konfigurasi kernel binder (`binder_linux`) untuk Waydroid.
 - `docs/PORTING.md` — catatan proses porting/pengujian.
+- `source/` — hasil decompile APK (smali + resource + Java parsial) untuk analisis; **bukan source asli**.
 
 ## Prasyarat (Kali/Debian)
 

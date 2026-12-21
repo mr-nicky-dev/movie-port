@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exo_play_error_hint">அசாதாரண பின்னணி அல்லது நெட்வொர்க் கிடைக்கவில்லை</string>
+    <string name="hint_replay_list">மாற்று</string>
+    <string name="str_playing_with_traffi">மொபைல் டேட்டாவைப் பயன்படுத்தி விளையாடுகிறது</string>
+    <string name="str_string_loading">பரபரப்பு ஆரம்பமாகவுள்ளது</string>
+    <string name="str_wait">தயவுசெய்து காத்திருங்கள்...</string>
+    <string name="text_cannel1">ரத்து செய்</string>
+    <string name="text_sure1">நிச்சயம்</string>
+</resources>

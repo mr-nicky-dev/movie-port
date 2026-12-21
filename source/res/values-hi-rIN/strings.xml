@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exo_play_error_hint">असामान्य प्लेबैक या नेटवर्क अनुपलब्धता</string>
+    <string name="hint_replay_list">पुनरावृत्ति</string>
+    <string name="str_playing_with_traffi">मोबाइल डेटा का उपयोग करके खेलना</string>
+    <string name="str_string_loading">उत्साह शुरू होने वाला है</string>
+    <string name="str_wait">कृपया प्रतीक्षा करें...</string>
+    <string name="text_cannel1">रद्द करना</string>
+    <string name="text_sure1">पुष्टि करना</string>
+</resources>
