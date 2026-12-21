@@ -1,1 +1,86 @@
 # movie-port
+
+Porting / cara menjalankan **Movie PP Cine** (`Movie PP Cine.apk`, package `com.moviecine.movie_id`) di Linux.
+
+## Status
+
+**Tidak ada port native murni (ELF Linux) yang dibuat dari APK ini.**  
+APK ini adalah aplikasi Android (DEX + library native ARM). Tanpa source code asli, "porting native" berarti menulis ulang seluruh aplikasi (UI, backend, player, DRM/ads, dll) dari nol — tidak realistis.
+
+Yang dilakukan di repo ini adalah **porting jalannya aplikasi ke Linux** lewat runtime Android berbasis container (**Waydroid**) yang memakai kernel Linux yang sama (bukan emulator VM penuh), lalu dibungkus jadi launcher desktop agar terasa seperti aplikasi Linux biasa.
+
+## Isi repo
+
+- `scripts/movie-pp-cine` — launcher Linux.
+- `scripts/install.sh` — pemasang launcher + desktop entry untuk user.
+- `desktop/movie-pp-cine.desktop` — entri menu desktop.
+- `desktop/movie-pp-cine.png` — ikon.
+- `config/` — konfigurasi kernel binder (`binder_linux`) untuk Waydroid.
+- `docs/PORTING.md` — catatan proses porting/pengujian.
+
+## Prasyarat (Kali/Debian)
+
+```bash
+sudo apt install waydroid cage xwayland adb lzip
+```
+
+Kernel harus punya `binder_linux` (umumnya sudah ada di Kali). Aktifkan binder:
+
+```bash
+sudo cp config/waydroid.conf /etc/modprobe.d/waydroid.conf
+sudo cp config/waydroid-modules.conf /etc/modules-load.d/waydroid.conf
+sudo cp config/99-waydroid-binder.rules /etc/udev/rules.d/99-waydroid-binder.rules
+sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
+sudo chmod 666 /dev/binder /dev/hwbinder /dev/vndbinder
+```
+
+Inisialisasi Waydroid (GAPPS opsional, tapi membantu kompatibilitas):
+
+```bash
+sudo waydroid init -s GAPPS
+```
+
+Untuk APK ARM di mesin x86_64, pasang terjemahan ARM (contoh dengan `waydroid_script` + `libndk`):
+
+```bash
+git clone https://github.com/casualsnek/waydroid_script /opt/waydroid_script
+cd /opt/waydroid_script
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+sudo venv/bin/python3 main.py install libndk
+```
+
+## Instal APK
+
+Jalankan sesi Waydroid sebagai user biasa (bukan root), lalu pasang APK:
+
+```bash
+# di sesi desktop (X11/XFCE): cage sebagai compositor Wayland bertingkat
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export WAYLAND_DISPLAY=wayland-0 WLR_BACKENDS=x11
+cage -- sleep infinity &
+waydroid session start &
+# tunggu boot, lalu:
+waydroid app install "/path/to/Movie PP Cine.apk"
+```
+
+## Pasang launcher
+
+```bash
+./scripts/install.sh
+```
+
+Lalu jalankan dari menu **Movie PP Cine** atau:
+
+```bash
+~/.local/bin/movie-pp-cine
+```
+
+## Catatan penting
+
+- APK **tidak disertakan** di repo ini.
+- Aplikasi yang diuji: `com.moviecine.movie_id` v`2.12.0.3` (compileSdk 34), `SplashActivity`/`MainActivity`/`MJMainActivity`.
+- `MJMainActivity` dipakai sebagai entry karena `SplashActivity` mengakhiri dirinya sendiri pada lingkungan ini.
+- `AppMetricaService`/GMS dapat memicu ANR/dialog; launcher menonaktifkan dialog crash dan memaksa-stop GMS sebelum start.
+- Ini menjalankan APK Android di container Linux, bukan biner Linux native. Gunakan hanya untuk konten yang Anda miliki haknya.

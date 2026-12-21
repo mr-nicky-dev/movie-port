@@ -1,0 +1,4 @@
+# Contoh sudoers (sesuaikan username). Pasang sebagai /etc/sudoers.d/waydroid-moviecine
+# chmod 440 /etc/sudoers.d/waydroid-moviecine && visudo -cf /etc/sudoers.d/waydroid-moviecine
+Cmnd_Alias WAYDROID_MOVIEPP = /usr/bin/waydroid shell -- settings put secure show_first_crash_dialog 0, /usr/bin/waydroid shell -- settings put secure show_first_crash_dialog_dev_option 0, /usr/bin/waydroid shell -- getprop sys.boot_completed, /usr/bin/waydroid shell -- am force-stop com.google.android.gms, /usr/bin/waydroid shell -- am start -n com.moviecine.movie_id/com.moviecine.movieid.ui.MainActivity, /usr/bin/waydroid shell -- am start -n com.moviecine.movie_id/com.moviecine.movieid.jiajia.MJMainActivity
+kali ALL=(root) NOPASSWD: WAYDROID_MOVIEPP

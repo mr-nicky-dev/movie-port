@@ -1,0 +1,46 @@
+#!/bin/bash
+# Peluncur "native" untuk Movie PP Cine (APK Android) di Linux.
+# Aplikasi dijalankan lewat runtime Android berbasis container (Waydroid)
+# yang memakai kernel Linux yang sama dengan host (bukan emulator full VM).
+
+set -u
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+export DISPLAY="${DISPLAY:-:1.0}"
+export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+export WAYLAND_DISPLAY=wayland-0
+export WLR_BACKENDS=x11
+
+PKG=com.moviecine.movie_id
+# SplashActivity mengakhiri dirinya sendiri di lingkungan ini; masuk langsung ke MJMainActivity.
+ACTIVITY=com.moviecine.movieid.jiajia.MJMainActivity
+
+if ! waydroid status 2>/dev/null | grep -q 'Session:[[:space:]]*RUNNING'; then
+    # Permukaan Waydroid lama bisa menggantung boot; mulai ulang compositor.
+    pkill -x cage 2>/dev/null || true
+    sleep 2
+    nohup cage -- sleep infinity >/tmp/cage-waydroid.log 2>&1 &
+    sleep 3
+    nohup waydroid session start >/tmp/waydroid-session.log 2>&1 &
+    for i in $(seq 1 60); do
+        boot=$(sudo -n waydroid shell -- getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+        [ "$boot" = "1" ] && break
+        sleep 2
+    done
+fi
+
+if ! pgrep -x cage >/dev/null 2>&1; then
+    nohup cage -- sleep infinity >/tmp/cage-waydroid.log 2>&1 &
+    sleep 3
+fi
+
+if ! pgrep -f '^python3 /usr/bin/waydroid show-full-ui' >/dev/null 2>&1; then
+    nohup waydroid show-full-ui >/tmp/waydroid-ui.log 2>&1 &
+    sleep 5
+fi
+
+# Hindari dialog crash/ANR GMS yang menutupi jendela.
+sudo -n waydroid shell -- settings put secure show_first_crash_dialog 0 >/dev/null 2>&1 || true
+sudo -n waydroid shell -- settings put secure show_first_crash_dialog_dev_option 0 >/dev/null 2>&1 || true
+sudo -n waydroid shell -- am force-stop com.google.android.gms >/dev/null 2>&1 || true
+sudo -n waydroid shell -- am start -n "$PKG/$ACTIVITY"

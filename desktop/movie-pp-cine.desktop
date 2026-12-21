@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Movie PP Cine
+Comment=Menjalankan Movie PP Cine (APK Android) di Linux
+Exec=movie-pp-cine
+Icon=movie-pp-cine
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupNotify=true
