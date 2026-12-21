@@ -78,14 +78,23 @@ Situs `https://enbbu.k5ca.com/` (app "Freecine") memakai API:
 Uji silang: `/vod/info_new` di `albd.h4c5.com` dengan header mobile -> error;
 `/vod/info_web_get` di `cinemaid.t62nds.com` -> `error1`.
 
+ID film di API web berbeda dari ID film di API mobile. Contoh: judul
+"The Hunger Games: Sunrise on the Reaping" ber-ID `544304` di web, tetapi
+`1161084925` di pencarian mobile. "Mr. Robot - Season 1" ber-ID `659701755`
+di pencarian mobile. Karena itu uji sign harus memakai ID hasil pencarian
+mobile.
+
 ## 3. Mekanisme pemutaran di APK
 
 - APK membungkus URL stream lewat proxy lokal P2P SDK:
   `http://127.0.0.1:<AppApplication.port>/resource.m3u8?src=<base64(vod_url)>&type=12&tb=<tb>&te=<te>`
   (lihat `ha.e.B`, `ha.f` = Base64Util, `com.moviecine.movieid.netbean.TKBean`).
 - Nilai `sign` + `cur_time` untuk `/api/vod/info_new` diminta aplikasi dari
-  SDK native `libpp_hls.so` lewat endpoint lokal
-  `/control?msg=verify&device_id=...&vod_id=...&ts=...`.
+  SDK native `libpp_hls.so` lewat endpoint lokal. Di
+  `VideoPlayDetailActivity.getSignInfo()` URL yang dibuat adalah
+  `/control?msg=verify&device_id=<androidid><vod_id>&ts=<ms>` (ID video
+  ditempel langsung setelah android id, tanpa parameter `vod_id`).
+  Callback-nya memanggil `VIDEOPLAYDETAILVIEWMODEL.S0(vod_id, ts, sign, audio_type)`.
 - SDK dimuat dari `assets/pp_hlsProtected.dat` oleh
   `libjiagu_sdk_pp_hlsProtected.so` (proteksi Jiagu).
 
@@ -115,7 +124,9 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
   `pp_hlsProtected.dat` oleh `libjiagu_sdk_pp_hlsProtected.so`.
 - Brute force sign `/api/vod/info_new` (berbagai urutan `device_id`,
   `vod_id`, `ts` dengan kunci `ck`, `47Q8...`, `Md536...`, dll; MD5/SHA1/
-  SHA256/HMAC) belum ada yang diterima server.
+  SHA256/HMAC) belum ada yang diterima server. Percobaan awal memakai
+  `vod_id=544304` (ID web) sehingga tidak valid untuk API mobile; percobaan
+  ulang memakai `vod_id=659701755` (mobile) dan `cur_time` yang di-refresh.
 
 ## 5. Status
 
