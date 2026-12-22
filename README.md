@@ -66,6 +66,54 @@ Vercel untuk kunci token sendiri (opsional).
   sana.
 - Pemutaran video penuh di browser pada deployment Vercel.
 
+## Aplikasi Android (Rust, tanpa WebView)
+
+APK Android native ada di folder `android/`. UI dirender langsung dengan
+**Rust + egui (OpenGL/glow)** tanpa WebView. Pemutaran video memakai
+`MediaPlayer` Android lewat jembatan Java kecil (`PlayerActivity`).
+
+Fitur:
+- Beranda (populer + channel), pencarian, detail serial, episode.
+- Progres tontonan disimpan lokal (`progress.json`) dan tampil di menu
+  "Lanjut".
+- Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK).
+- Server HLS lokal di `127.0.0.1` (Rust) untuk tanda tangan URL dan proxy
+  segmen.
+- **Update di aplikasi**: app memeriksa
+  `https://api.github.com/repos/mr-nicky-dev/movie-port/releases/latest`,
+  mengunduh APK dari aset Release terbaru, lalu membuka pemasang Android
+  (`PackageInstaller`). Versi baru cukup dibuat sebagai Release dengan tag
+  versi (contoh `android-v1.0.1`).
+- HTTP/HTTPS memakai klien kecil + rustls (`ring`), tanpa runtime async.
+
+Build APK (arm64-v8a):
+
+```bash
+rustup target add aarch64-linux-android
+export ANDROID_HOME=/path/ke/android-sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
+./android/build.sh
+```
+
+Hasil: `android/build-output/MovieCine-v1.0.0-arm64.apk`. Skrip membuat
+keystore rilis di `~/.android/moviecine-release.jks` bila belum ada (tidak
+di-commit). Simpan keystore itu; update berikutnya harus ditandatangani dengan
+kunci yang sama. Env yang bisa diatur: `KEYSTORE`, `KEYSTORE_PASS`,
+`KEY_ALIAS`, `KEY_PASS`.
+
+### Yang sudah diuji (Android)
+
+- Build Rust `aarch64-linux-android` + APK + tanda tangan `apksigner`.
+- Pemeriksaan isi APK (manifest, `lib/arm64-v8a/libmain.so`, `classes.dex`,
+  ikon) dengan `aapt2 dump badging`.
+
+### Yang belum diuji (Android)
+
+- Instalasi dan tampilan UI di perangkat Android sungguhan (tidak dijalankan
+  di emulator, sesuai AGENTS.md).
+- Pemutaran HLS lewat `MediaPlayer` + proxy lokal, subtitle, dan alur update
+  di perangkat.
+
 ## Isi repo
 
 - `scripts/movie-pp-cine` — launcher Linux.
