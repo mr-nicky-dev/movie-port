@@ -23,10 +23,18 @@ Working:
   `hls.js`, watch progress saved per episode, and Indonesian subtitles
   (SRT converted to WebVTT on request, rendered as plain outlined text
   without a background box)
-- Cinematic player view: ambient poster backdrop, framed 16:9 video,
-  `SEDANG DIPUTAR` / `SUB INDO` badges, live watch bar, episode info dock,
-  next-episode card, and 5 color themes (Merah, Biru, Hijau, Ungu, Amber)
-  saved in browser `localStorage`
+- Cinematic full-screen player view: ambient poster backdrop, framed 16:9
+  video, `SEDANG DIPUTAR` / `SUB INDO` badges, live watch bar, episode info
+  dock, next-episode card, and 5 liquid glass color themes (Merah default,
+  Biru, Hijau, Ungu, Amber) saved in browser `localStorage`
+- Liquid glass red UI (default Merah): all surfaces (top bar, search, hero
+  panel, cards, chips, detail panel, episode cards, player bars, dock,
+  next-episode card, toast, mobile bottom bar) use frosted blur, translucent
+  red-tinted glass, specular highlights, and rounded glass borders
+- Liquid glass motion: drifting red aurora background, specular shimmer
+  sweep on the top bar, bottom bar, and primary buttons; staggered entrance
+  transitions for hero, cards, episodes, and player panels; pulsing active
+  bottom tab; hover/press feedback; disabled under `prefers-reduced-motion`
 - Responsive mobile layout: wrapped top bar, 2-column poster grid, compact
   detail page, full-width mobile player layout, touch-friendly buttons
 - Mobile bottom navigation bar with liquid glass style (floating pill,
@@ -221,6 +229,21 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     body padded 96 px; Cari focused `#search-input`; Lanjut scrolled to
     `#continue-section`; Tema changed `default → ocean`; hidden while player
     is open; hidden on desktop.
+- Liquid glass red UI and animations tested on 2026-12-22 with Chromium 150
+  + chromedriver:
+  - Desktop home, detail, and player screenshots were checked visually: red
+    glass top bar, hero panel, poster cards, chips, detail panel, episode
+    cards, player top bar/dock, and next-episode card all render as glass;
+    no browser console errors.
+  - Computed styles confirmed `auroraDrift` on body, `glassSweep` on the top
+    bar, `buttonSheen` on primary buttons, and entrance animations on the
+    hero, cards, detail panel, player panels, and bottom nav.
+  - Mobile 390×844: top bar 102 px with the search field visible, bottom nav
+    fixed with the red active capsule, `scrollWidth` 390 (no horizontal
+    overflow), no console errors.
+  - Player is full-screen: top bar hidden on desktop and mobile, `scrollY=0`
+    on open, video frame 565×318 in a 1364×618 test viewport, dock fully
+    inside the viewport, audio still unmuted (`muted=false`).
 - Browser audio fixed and tested on 2026-12-22:
   - Without PulseAudio environment, Chromium decoded audio
     (`webkitAudioDecodedByteCount` > 0) but created no PipeWire client/stream.
@@ -232,7 +255,8 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     forces `video.muted=false` and `video.volume=1` on open.
 - Not tested: full-length playback to the end, visual subtitle sync on
   episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
-  subtitles for titles other than Mr. Robot Season 1, and visual checks of
-  every theme and every mobile screen size.
+  subtitles for titles other than Mr. Robot Season 1, visual checks of every
+  theme and every mobile screen size, and animation smoothness on low-end
+  devices.
 - The APK is a third-party movie app; use it only for content you have the
   right to access.

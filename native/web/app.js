@@ -214,6 +214,7 @@ function openPlayer(detail, ep) {
   const epTitle = ep.title && String(ep.title) !== String(ep.episode) ? ` • ${esc(ep.title)}` : "";
 
   document.body.classList.add("player-open");
+  window.scrollTo(0, 0);
   app.innerHTML = `
     <section class="player-view">
       <div class="player-ambient" style="background-image:url('${esc(detail.pic)}')"></div>
