@@ -40,6 +40,7 @@ BOOTSTRAP_BASE = "https://ssh2.ie2y.com/"
 AES_KEY = b"0123456789123456"
 AES_IV = b"2015030120123456"
 SIGN_SECRET = "47Q8tBqO4YqrMHf4"
+DEVICE_ENCRYPT_KEY = "Zox882LYjEn4Rqpa"
 APP_ID = "movieid"
 PACKAGE = "com.moviecine.movie_id"
 VERSION = "30003"
@@ -100,7 +101,7 @@ class Client:
             "device_id": self.cfg["device_id"],
             "gaid": "",
             "channel_code": CHANNEL,
-            "androidid": self.cfg["device_id"],
+            "androidid": self.cfg.get("androidid") or self.cfg["device_id"],
             "cur_time": cur_time,
             "token": self.token,
             "sign": sign,
@@ -210,12 +211,16 @@ class Client:
         return self._normalize(r.get("result"))
 
     def detail(self, vod_id):
-        """Video detail. Requires a per-request P2P signature on the server side."""
+        """Video detail with the P2P verify signature (uppercase MD5 hex)."""
         self.ensure_init()
         cur_time = str(int(time.time() * 1000))
+        androidid = self.cfg.get("androidid") or self.cfg["device_id"]
+        sign = hashlib.md5(
+            (DEVICE_ENCRYPT_KEY + androidid + str(vod_id) + cur_time).encode()
+        ).hexdigest().upper()
         r = self.post(
             "/api/vod/info_new",
-            {"vod_id": vod_id, "cur_time": cur_time, "sign": "", "audio_type": 0},
+            {"vod_id": vod_id, "cur_time": cur_time, "sign": sign, "audio_type": 0},
         )
         if r.get("code") != 10000:
             raise ApiError(r.get("message") or str(r))

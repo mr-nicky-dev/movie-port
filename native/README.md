@@ -12,16 +12,15 @@ Working:
 - Channel list (`/api/channel/get_list`)
 - Channel content (`/api/channel/get_info`)
 - Search (`/api/search/result`), hot search (`/api/search/hot_search`)
+- Video detail (`/api/vod/info_new`) with the P2P verify signature
 - Response decryption and request signing
 
 Blocked:
 
-- Playback. Video detail (`/api/vod/info_new`) returns `system err-or` unless
-  the request carries a per-video `sign` and `cur_time`. The Android app gets
-  that value from its bundled P2P SDK (`libpp_hls.so`, local HTTP endpoint
-  `/control?msg=verify&device_id=...&vod_id=...&ts=...`). That native
-  algorithm has not been reproduced yet. Without the detail response, the
-  stream URL (`vod_collection[].vod_url`) cannot be fetched.
+- Direct stream playback. Detail responses give `vod_collection[].vod_url`
+  (for example an `index5.m3u8` URL) but a direct GET returned HTTP 403.
+  The app routes these URLs through its P2P SDK local proxy
+  (`is_p2p: 1`); that proxy is not reproduced yet.
 
 ## Requirements
 
@@ -84,6 +83,11 @@ is_vvv, is_language, is_display, app_language, en_al
 - Header signing key: constant `47Q8tBqO4YqrMHf4` is derived in the app from
   `ha.e.A()` and `ha.e.y()`: MD5(DESede-decrypt("MxASAkl/yHTGg+/Tw1R7u96nGqkWsOZ2")
   + device_id + cur_time).
+- Video detail `/api/vod/info_new` body: `vod_id`, `cur_time` (ms),
+  `sign`, `audio_type`. The P2P signature is
+  `MD5("Zox882LYjEn4Rqpa" + androidid + vod_id + cur_time).upper()`;
+  the key is the `device_encrypt_key` from the bundled `libpp_hls.so` config.
+  Tested live with `vod_id=659701755`: response code `10000`.
 
 Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
 
@@ -106,7 +110,8 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
 
 - The app's stream URLs are wrapped through its P2P SDK local proxy
   (`http://127.0.0.1:<port>/resource.m3u8?...`), with `is_p2p` markers in
-  episode data. The Linux client would need to either use the raw `vod_url`
-  or reproduce that proxy.
+  episode data. A raw `vod_url` from `/api/vod/info_new` returned HTTP 403
+  in testing; the Linux client needs to reproduce that proxy or find the
+  required stream request parameters.
 - The APK is a third-party movie app; use it only for content you have the
   right to access.

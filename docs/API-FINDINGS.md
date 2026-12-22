@@ -42,9 +42,13 @@ Hasil uji endpoint (klien `native/moviecine.py`):
 - Berhasil: `init`, `channel/get_list`, `channel/get_info`, `search/result`,
   `search/hot_search`, `search/suggest`, `search/recommend`, `search/screen`,
   `topic/list`, `type/get_list`.
-- Gagal: `/api/vod/info_new` -> `system err-or` (tanpa sign P2P) atau
-  `error1`/`fail` saat sign dicoba dengan kombinasi berbeda.
+- Berhasil: `/api/vod/info_new` dengan `vod_id=659701755`, `cur_time` (ms),
+  `sign = MD5("Zox882LYjEn4Rqpa" + androidid + vod_id + cur_time).upper()`,
+  `audio_type=0` -> `code: 10000`, berisi `vod_collection[].vod_url`.
+  Header `cur_time` boleh sama dengan body atau terpisah; keduanya diuji.
 - Endpoint `/sunshine/video/*` -> `error1`.
+- URL m3u8 langsung dari `vod_url` -> HTTP 403. Proxy P2P SDK belum
+  direproduksi.
 
 ## 2. API web (situs `browser_site`)
 
@@ -98,6 +102,32 @@ mobile.
 - SDK dimuat dari `assets/pp_hlsProtected.dat` oleh
   `libjiagu_sdk_pp_hlsProtected.so` (proteksi Jiagu).
 
+## 3.1 Unpack 2026 `libpp_hls.so` dan sign verify
+
+`libpp_hls.so` 2026 (hash `2c3b7daf...`) memakai packer 360 yang sama dengan
+2022: section `.bmp` (18x18 BMP) berisi key yang di-decode dengan bit-parity
+`(b ^ b>>2 ^ b>>4 ^ b>>6) & 1` (bit pertama jadi MSB), lalu `.mips` didekripsi
+RC4 varian (`i += 2`, `j += S[i] + 1`, output `S[S[i]+S[j]]`) dengan counter
+awal `i=3, j=5`, lalu `zlib.decompress` setelah 4 byte ukuran. Hasil unpack
+berisi ELF dalam (mulai offset `0x50429`) dan config default SDK:
+
+```
+device_encrypt_key=Zox882LYjEn4Rqpa
+ck=92b991dfcf878f362f6044f3d6e013255c0726617e4d17858890ecdab1d291c7
+player_listen_port=7000
+```
+
+Kode verify 2026 (ELF dalam, sekitar `0xc9ba0`): format `"%s%s%s"` dengan
+`config+0x38` (`device_encrypt_key`), parameter `device_id` dari URL (di app =
+`androidid + vod_id`), dan `ts`; lalu MD5 dan hex. Uji live menunjukkan server
+menerima **hex uppercase**. Rumus: `sign = MD5(key + androidid + vod_id + ts)`
+(upper). Nilai `device_id` di URL sama dengan `androidid` + `vod_id` di body.
+
+Yang diuji: analisis statis (REA/Capstone/Androguard), unpack `.mips`/`.bmp`,
+live `POST /api/vod/info_new` sukses (`code 10000`). Yang belum diuji: menjalankan
+SDK/APK di perangkat Android (sesuai AGENTS.md tidak memakai emulator), dan
+streaming m3u8 langsung (403, butuh proxy P2P SDK).
+
 ## 4. Analisis native dengan REA + Kuna
 
 Alat yang dipasang di mesin ini:
@@ -127,18 +157,23 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
   SHA256/HMAC) belum ada yang diterima server. Percobaan awal memakai
   `vod_id=544304` (ID web) sehingga tidak valid untuk API mobile; percobaan
   ulang memakai `vod_id=659701755` (mobile) dan `cur_time` yang di-refresh.
-- Uji brute force tahap 1 (14.688 kandidat) selesai tanpa hasil: permutasi
-  `device_id`, `vod_id`, `ts` dengan kunci `ck`, `47Q8...`, `lic`,
-  `Md536...`, package, app id, dan lainnya; MD5/SHA1/SHA256/HMAC; hex
-  besar/kecil, untuk semua pemisah umum. Tahap 2 (8.352 kandidat) menguji
-  token gabungan `device_id+vod_id`, parameter bernama
-  (`device_id=...&vod_id=...&ts=...`), HMAC, base64, dan MD5 ganda.
-- Respons gagal selalu `system err-or`; belum ada kandidat sign yang diterima
-  server.
+- Uji brute force tahap 1 (14.688 kandidat) dan tahap 2 (8.352 kandidat)
+  selesai tanpa hasil; kunci `device_encrypt_key` belum diketahui saat itu.
+- Setelah unpack 2026, sign `MD5(key + androidid + vod_id + ts).upper()`
+  diterima server (`code 10000`).
+
+## 4.1 Catatan pengujian
+
+- Diuji: analisis statis, unpack lib 2026, live API `/api/vod/info_new`.
+- Tidak diuji: eksekusi APK/SDK di Android atau emulator (dilarang AGENTS.md),
+  dan pemutaran stream nyata karena `vod_url` langsung mengembalikan 403.
 
 ## 5. Status
 
 - Browse/search/channel via API mobile: berfungsi.
+- Metadata detail via API mobile (`/api/vod/info_new`): berfungsi dengan sign
+  P2P yang sudah ditemukan.
 - Metadata detail via API web: berfungsi, tetapi `vod_url` placeholder.
-- Streaming nyata: belum berhasil; perlu membongkar logika `verify` SDK P2P
-  atau menemukan jalur URL stream lain.
+- Streaming nyata: belum berhasil; `vod_url` mengembalikan 403 saat diambil
+  langsung, jadi proxy P2P SDK masih perlu direproduksi atau ditemukan
+  parameter request stream yang benar.
