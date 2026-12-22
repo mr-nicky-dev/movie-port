@@ -1,0 +1,10 @@
+.git
+source
+docs
+desktop
+scripts
+config
+.agents
+.freebuff
+skills-lock.json
+*.md

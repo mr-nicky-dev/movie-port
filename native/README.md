@@ -57,7 +57,8 @@ Not covered:
 - Python 3 with `requests` and `pycryptodome`
 - A player for playback: `vlc`, `mpv`, or `ffplay`
 - A modern browser (Chrome, Chromium, or Firefox) for the streaming web app;
-  `hls.min.js` is already vendored in `native/web/`
+  `hls.min.js` is already vendored in `public/` (served locally by
+  `native/moviecine.py serve` and by Vercel CDN)
 
 ```bash
 pip install requests pycryptodome

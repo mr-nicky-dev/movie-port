@@ -18,6 +18,7 @@ Protocol summary (recovered from the APK):
 import argparse
 import base64
 import hashlib
+import hmac
 import http.server
 import json
 import os
@@ -86,11 +87,21 @@ PACKAGE = "com.moviecine.movie_id"
 VERSION = "30003"
 CHANNEL = "movieid_sh_1000"
 
-CONFIG_DIR = Path.home() / ".config" / "moviecine-linux"
+def _config_dir():
+    """Writable config dir. Vercel has a read-only FS except /tmp."""
+    env = os.environ.get("MOVIECINE_CONFIG_DIR")
+    if env:
+        return Path(env)
+    if os.environ.get("VERCEL"):
+        return Path("/tmp/moviecine-linux")
+    return Path.home() / ".config" / "moviecine-linux"
+
+
+CONFIG_DIR = _config_dir()
 CONFIG_FILE = CONFIG_DIR / "config.json"
 PROGRESS_FILE = CONFIG_DIR / "progress.json"
 NATIVE_DIR = Path(__file__).resolve().parent
-WEB_DIR = NATIVE_DIR / "web"
+WEB_DIR = NATIVE_DIR.parent / "public"
 SUBTITLE_DIR = NATIVE_DIR / "subtitles"
 
 
@@ -584,19 +595,35 @@ class WebApp:
             )
         return out
 
+    @staticmethod
+    def _stream_secret():
+        """Stable secret for signed stream tokens (works across instances)."""
+        value = os.environ.get("MOVIECINE_TOKEN_SECRET")
+        if not value:
+            value = derive_ws_key()
+        return value.encode()
+
     def _register_stream(self, vod_id, episode, url):
-        token = hashlib.md5(f"{vod_id}:{episode}:{url}".encode()).hexdigest()[:16]
-        entry = {
-            "url": url,
-            "base": url.split("?", 1)[0].rsplit("/", 1)[0],
-        }
-        with self.stream_lock:
-            self.streams[token] = entry
-        return token
+        """Stateless token: the upstream URL travels inside the token."""
+        raw = base64.urlsafe_b64encode(url.encode()).rstrip(b"=").decode()
+        sig = hmac.new(self._stream_secret(), raw.encode(), hashlib.sha256).hexdigest()[:16]
+        return f"{raw}.{sig}"
 
     def _get_stream(self, token):
-        with self.stream_lock:
-            return self.streams.get(token)
+        if "." not in token:
+            return None
+        raw, _, sig = token.rpartition(".")
+        expected = hmac.new(self._stream_secret(), raw.encode(), hashlib.sha256).hexdigest()[:16]
+        if not hmac.compare_digest(sig, expected):
+            return None
+        try:
+            padded = raw + "=" * (-len(raw) % 4)
+            url = base64.urlsafe_b64decode(padded.encode()).decode()
+        except Exception:
+            return None
+        if not url.startswith(("http://", "https://")):
+            return None
+        return {"url": url, "base": url.split("?", 1)[0].rsplit("/", 1)[0]}
 
     def api_home(self):
         with self.api_lock:

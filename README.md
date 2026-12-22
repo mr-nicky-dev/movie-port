@@ -14,6 +14,58 @@ APK ini adalah aplikasi Android (DEX + library native ARM). Tanpa source code as
 
 Yang dilakukan di repo ini adalah **porting jalannya aplikasi ke Linux** lewat runtime Android berbasis container (**Waydroid**) yang memakai kernel Linux yang sama (bukan emulator VM penuh), lalu dibungkus jadi launcher desktop agar terasa seperti aplikasi Linux biasa.
 
+## Deploy ke Vercel
+
+Repo ini juga bisa di-deploy ke Vercel sebagai aplikasi web (frontend statis +
+API Python):
+
+- `public/` — frontend statis (`index.html`, `app.js`, `style.css`, `hls.min.js`),
+  disajikan langsung dari CDN Vercel.
+- `app.py` — entrypoint Flask untuk Vercel. Semua route `/api/*` dan `/stream/*`
+  memakai ulang logika di `native/moviecine.py`.
+- `requirements.txt` — dependensi Python (`flask`, `requests`, `pycryptodome`).
+- `vercel.json` — konfigurasi fungsi (`maxDuration` 60 detik) dan file yang ikut
+  ke bundle.
+- `.vercelignore` — mengecualikan `source/`, `.git/`, dan file yang tidak perlu
+  agar deployment kecil.
+
+Cara deploy:
+
+```bash
+npx vercel@latest login
+npx vercel@latest --prod
+```
+
+Atau hubungkan repo GitHub ke project baru di dashboard Vercel (framework
+detected: Flask, tanpa build command).
+
+Catatan Vercel:
+
+- Token stream sekarang stateless (URL upstream ditandatangani HMAC dan dibawa
+di token), jadi playlist dan segmen tetap jalan walau request masuk ke
+instance fungsi yang berbeda. Set `MOVIECINE_TOKEN_SECRET` di environment
+Vercel untuk kunci token sendiri (opsional).
+- Progres tontonan disimpan di `localStorage` browser. Server Vercel memakai
+`/tmp` untuk config/progres, jadi data server tidak permanen.
+- Segmen HLS dialirkan lewat fungsi Vercel. Respons fungsi dibatasi 4.5 MB,
+  jadi segmen yang lebih besar dari itu akan gagal. Segmen uji `0000.ts`
+  berukuran ~435 KB.
+- File subtitle ikut dibawa lewat `includeFiles` di `vercel.json`.
+
+### Yang sudah diuji (lokal)
+
+- `app.py` via Flask test client: `/api/home`, `/api/detail?id=659701755`,
+  `/api/progress`, `/api/subtitle/659701755/1.vtt`, playlist, dan segmen
+  `0000.ts` (200, `video/mp2t`, 434656 byte).
+- `native/moviecine.py serve` tetap menyajikan `/`, `/app.js`, `/style.css`,
+  `/hls.min.js`, dan `/api/home` setelah frontend pindah ke `public/`.
+
+### Yang belum diuji
+
+- Deploy sungguhan ke Vercel (butuh login Vercel) dan perilaku CDN/fungsi di
+  sana.
+- Pemutaran video penuh di browser pada deployment Vercel.
+
 ## Isi repo
 
 - `scripts/movie-pp-cine` — launcher Linux.

@@ -127,9 +127,78 @@ function buildProgressPayload(completed) {
   };
 }
 
+const PROGRESS_STORE_KEY = "moviecine-progress";
+
+function loadLocalProgress() {
+  try {
+    const data = JSON.parse(localStorage.getItem(PROGRESS_STORE_KEY) || "{}");
+    return data && typeof data === "object" ? data : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function localProgressKey(vodId, episode) {
+  return `${vodId}:${Number(episode)}`;
+}
+
+/* Progress also lives in the browser, so it survives server restarts and
+   serverless deployments where the server filesystem is temporary. */
+function saveLocalProgress(payload) {
+  if (!payload || !payload.vod_id || !payload.episode) return;
+  try {
+    const all = loadLocalProgress();
+    const key = localProgressKey(payload.vod_id, payload.episode);
+    const old = all[key] || {};
+    const duration = Number(payload.duration) || Number(old.duration) || 0;
+    let position = Math.max(0, Number(payload.position) || 0);
+    if (position > duration && duration > 0) position = duration;
+    const completed =
+      Boolean(payload.completed) || (duration > 0 && position >= Math.max(0, duration - 20));
+    const rec = {
+      ...old,
+      vod_id: String(payload.vod_id),
+      episode: Number(payload.episode),
+      position: Math.round(position * 100) / 100,
+      duration: Math.round(duration * 100) / 100,
+      completed,
+      updated: Math.floor(Date.now() / 1000),
+    };
+    for (const field of ["vod_name", "pic", "episode_title"]) {
+      if (payload[field] != null) rec[field] = String(payload[field]);
+    }
+    all[key] = rec;
+    const records = Object.values(all)
+      .sort((a, b) => (b.updated || 0) - (a.updated || 0))
+      .slice(0, 100);
+    const trimmed = {};
+    records.forEach((r) => {
+      trimmed[localProgressKey(r.vod_id, r.episode)] = r;
+    });
+    localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(trimmed));
+  } catch (_) { /* ignore */ }
+}
+
+function mergeProgressRecords(serverItems) {
+  const merged = {};
+  (serverItems || []).forEach((r) => {
+    if (r && r.vod_id && r.episode) {
+      merged[localProgressKey(r.vod_id, r.episode)] = r;
+    }
+  });
+  Object.values(loadLocalProgress()).forEach((r) => {
+    if (!r || !r.vod_id || !r.episode) return;
+    const key = localProgressKey(r.vod_id, r.episode);
+    const cur = merged[key];
+    if (!cur || (r.updated || 0) > (cur.updated || 0)) merged[key] = r;
+  });
+  return Object.values(merged).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+}
+
 function postProgress(payload) {
   if (!payload || (!payload.position && !payload.completed)) return;
   state.lastPayload = payload;
+  saveLocalProgress(payload);
   fetch("/api/progress", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -505,6 +574,7 @@ async function showHome() {
   app.innerHTML = loadingHtml("Memuat katalog...");
   try {
     const home = await api("/api/home");
+    home.continue = mergeProgressRecords(home.continue);
     state.home = home;
     renderHome(home);
     setBottomActive("home");
@@ -653,6 +723,13 @@ async function openDetail(id, autoPlayEp) {
   app.innerHTML = loadingHtml("Memuat detail film...");
   try {
     const d = await api("/api/detail?id=" + encodeURIComponent(id));
+    const local = loadLocalProgress();
+    (d.episodes || []).forEach((ep) => {
+      const saved = local[localProgressKey(d.id, ep.episode)];
+      if (saved && (!ep.progress || (saved.updated || 0) > (ep.progress.updated || 0))) {
+        ep.progress = saved;
+      }
+    });
     state.detail = d;
     renderDetail(d, autoPlayEp);
     setBottomActive("home");
@@ -778,6 +855,7 @@ window.addEventListener("beforeunload", () => {
   if (!state.current) return;
   const payload = buildProgressPayload(false);
   if (!payload || payload.position <= 1) return;
+  saveLocalProgress(payload);
   const body = new Blob([JSON.stringify(payload)], { type: "application/json" });
   try {
     navigator.sendBeacon("/api/progress", body);
