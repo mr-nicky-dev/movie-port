@@ -127,6 +127,14 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
   SHA256/HMAC) belum ada yang diterima server. Percobaan awal memakai
   `vod_id=544304` (ID web) sehingga tidak valid untuk API mobile; percobaan
   ulang memakai `vod_id=659701755` (mobile) dan `cur_time` yang di-refresh.
+- Uji brute force tahap 1 (14.688 kandidat) selesai tanpa hasil: permutasi
+  `device_id`, `vod_id`, `ts` dengan kunci `ck`, `47Q8...`, `lic`,
+  `Md536...`, package, app id, dan lainnya; MD5/SHA1/SHA256/HMAC; hex
+  besar/kecil, untuk semua pemisah umum. Tahap 2 (8.352 kandidat) menguji
+  token gabungan `device_id+vod_id`, parameter bernama
+  (`device_id=...&vod_id=...&ts=...`), HMAC, base64, dan MD5 ganda.
+- Respons gagal selalu `system err-or`; belum ada kandidat sign yang diterima
+  server.
 
 ## 5. Status
 
