@@ -1090,3 +1090,62 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   .hero h1 { font-size: 1.7rem; }
   .detail-poster { width: 112px; flex-basis: 112px; }
 }
+
+
+/* ---------- Bottom navigation (mobile) ---------- */
+.bottom-nav { display: none; }
+@media (max-width: 720px) {
+  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body.player-open { padding-bottom: 0; }
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--topbar-bg);
+    backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.32);
+  }
+  .bottom-item {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    background: none;
+    border: 0;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+  .bottom-item svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .bottom-item.active {
+    color: var(--accent-2);
+    background: var(--hover);
+  }
+  .bottom-item:active { transform: scale(0.96); }
+  body.player-open .bottom-nav { display: none; }
+  #continue-section { scroll-margin-top: 116px; }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body.player-open .toast { bottom: 18px; }
+}

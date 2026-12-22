@@ -29,6 +29,9 @@ Working:
   saved in browser `localStorage`
 - Responsive mobile layout: wrapped top bar, 2-column poster grid, compact
   detail page, full-width mobile player layout, touch-friendly buttons
+- Mobile bottom navigation bar: Beranda, Cari (focus search), Lanjut
+  (scroll to Continue Watching), and Tema (cycle theme); hidden on desktop
+  and while the player is open
 
 Not covered:
 
@@ -200,6 +203,10 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     overflow, video frame 390×219.
   - Subtitle cue rendered as white text with shadow only; the black cue
     background was removed on both desktop and mobile.
+  - Mobile bottom bar (390×844): fixed at the viewport bottom (4 items, 65 px
+    tall), body padded 72 px; Cari focused `#search-input`; Lanjut scrolled
+    to `#continue-section`; Tema changed `default → ocean`; hidden while
+    player is open; hidden on desktop.
 - Not tested: full-length playback to the end, visual subtitle sync on
   episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
   subtitles for titles other than Mr. Robot Season 1, and visual checks of

@@ -50,6 +50,12 @@ function toast(message) {
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
 }
 
+function setBottomActive(tab) {
+  document.querySelectorAll(".bottom-item").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-bottom") === tab);
+  });
+}
+
 function esc(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;")
@@ -455,7 +461,7 @@ function renderHome(home) {
 
   const continueHtml = continueItems.length
     ? `
-      <section class="section">
+      <section class="section" id="continue-section">
         <div class="section-head">
           <h2>Lanjutkan Menonton</h2>
           <span class="hint">${continueItems.length} judul</span>
@@ -498,6 +504,7 @@ async function showHome() {
     const home = await api("/api/home");
     state.home = home;
     renderHome(home);
+    setBottomActive("home");
   } catch (err) {
     app.innerHTML = errorHtml(err.message || String(err));
   }
@@ -521,6 +528,7 @@ async function doSearch(keyword) {
         ${gridHtml(items)}
       </section>
     `;
+    setBottomActive("search");
   } catch (err) {
     app.innerHTML = errorHtml(err.message || String(err));
   }
@@ -543,6 +551,7 @@ async function openChannel(id, name) {
         ${gridHtml(res.items || [])}
       </section>
     `;
+    setBottomActive("home");
   } catch (err) {
     app.innerHTML = errorHtml(err.message || String(err));
   }
@@ -643,6 +652,7 @@ async function openDetail(id, autoPlayEp) {
     const d = await api("/api/detail?id=" + encodeURIComponent(id));
     state.detail = d;
     renderDetail(d, autoPlayEp);
+    setBottomActive("home");
   } catch (err) {
     app.innerHTML = errorHtml(err.message || String(err));
   }
@@ -653,6 +663,40 @@ async function openDetail(id, autoPlayEp) {
 /* ------------------------------------------------------------------ */
 document.getElementById("brand").addEventListener("click", () => showHome());
 document.getElementById("nav-home").addEventListener("click", () => showHome());
+async function showContinue() {
+  if (state.current) closePlayer();
+  if (!document.querySelector("#continue-section .continue-card")) {
+    await showHome();
+  }
+  const target = document.querySelector("#continue-section");
+  if (target) {
+    setBottomActive("home");
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    toast("Lanjutkan menonton");
+  } else {
+    setBottomActive("home");
+    toast("Belum ada riwayat tonton");
+  }
+}
+
+document.getElementById("bottom-nav").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-bottom]");
+  if (!btn) return;
+  const what = btn.getAttribute("data-bottom");
+  if (what === "home") {
+    showHome();
+  } else if (what === "search") {
+    setBottomActive("search");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    searchInput.focus();
+    toast("Cari film atau serial");
+  } else if (what === "continue") {
+    showContinue();
+  } else if (what === "theme") {
+    cycleTheme();
+  }
+});
+
 document.getElementById("theme-dots").addEventListener("click", (event) => {
   const btn = event.target.closest("[data-theme-pick]");
   if (!btn) return;
