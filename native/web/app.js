@@ -279,6 +279,8 @@ function openPlayer(detail, ep) {
   `;
 
   const video = document.getElementById("video");
+  video.muted = false;
+  video.volume = 1;
   const status = document.getElementById("video-status");
   const statusText = document.getElementById("video-status-text");
   const watchFill = document.getElementById("watch-fill");

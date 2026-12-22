@@ -1,0 +1,67 @@
+#!/bin/bash
+# Start the Movie PP Cine streaming app and open it in a dedicated browser
+# window with PipeWire/PulseAudio environment set correctly.
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT="${MOVIECINE_PORT:-8765}"
+URL="http://127.0.0.1:${PORT}/"
+
+# Find the active user PulseAudio/PipeWire socket. This is needed when the
+# app is started as root or from a desktop session without XDG_RUNTIME_DIR.
+for sock in /run/user/*/pulse/native; do
+    if [ -S "$sock" ]; then
+        runtime="$(dirname "$(dirname "$sock")")"
+        if [ -z "${XDG_RUNTIME_DIR:-}" ]; then export XDG_RUNTIME_DIR="$runtime"; fi
+        if [ -z "${PULSE_SERVER:-}" ]; then export PULSE_SERVER="unix:${sock}"; fi
+        break
+    fi
+done
+
+if ! curl -sf --max-time 2 "${URL}api/home" >/dev/null 2>&1; then
+    setsid -f python3 "$ROOT/native/moviecine.py" serve --port "$PORT" > /tmp/moviecine-web.log 2>&1
+    for _ in $(seq 1 40); do
+        curl -sf --max-time 1 "${URL}api/home" >/dev/null 2>&1 && break
+        sleep 0.5
+    done
+fi
+
+BROWSER="${BROWSER:-$(command -v google-chrome || command -v chromium || command -v xdg-open || true)}"
+if [ -z "$BROWSER" ]; then
+    echo "No browser found (install Chrome, Chromium, or xdg-open)." >&2
+    exit 1
+fi
+
+PROFILE="${MOVIECINE_CHROME_PROFILE:-$HOME/.config/moviecine-linux/chrome-profile}"
+mkdir -p "$(dirname "$PROFILE")"
+
+# Reopen the app window with the current environment if this profile is
+# already open (a Chrome process keeps the environment it started with).
+for pid in $(pgrep -f -- "--user-data-dir=$PROFILE" 2>/dev/null || true); do
+    [ "$pid" = "$$" ] && continue
+    exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+    case "$exe" in
+        /opt/google/chrome/chrome|/usr/bin/chromium|/usr/bin/chromium-browser|/usr/bin/google-chrome)
+            kill "$pid" 2>/dev/null || true
+            ;;
+    esac
+done
+sleep 0.5
+
+case "$(basename "$BROWSER")" in
+    google-chrome*|chromium*|chrome*)
+        ARGS=(--user-data-dir="$PROFILE" --no-first-run --no-default-browser-check
+              --disable-features=Translate,TranslateUI --lang=en-US
+              --autoplay-policy=no-user-gesture-required --start-fullscreen "$URL")
+        if [ "$(id -u)" -eq 0 ]; then
+            ARGS=(--no-sandbox --test-type "${ARGS[@]}")
+        fi
+        if [ -n "${MOVIECINE_DEBUG_PORT:-}" ]; then
+            ARGS=(--remote-debugging-port="$MOVIECINE_DEBUG_PORT" "${ARGS[@]}")
+        fi
+        setsid -f "$BROWSER" "${ARGS[@]}" > /tmp/moviecine-chrome.log 2>&1
+        ;;
+    *)
+        setsid -f "$BROWSER" "$URL" > /tmp/moviecine-chrome.log 2>&1
+        ;;
+esac

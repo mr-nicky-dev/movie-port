@@ -64,6 +64,18 @@ python3 moviecine.py serve --port 8765
 # open http://127.0.0.1:8765/ in a browser
 ```
 
+Or use the launcher, which also sets the PipeWire/PulseAudio environment for
+the browser so film audio is routed to the output:
+
+```bash
+./native/moviecine-web
+```
+
+If sound is still missing in an already-open browser, close that browser
+window and run the launcher again. A browser keeps the audio environment from
+the moment it was started; a window opened without `XDG_RUNTIME_DIR` /
+`PULSE_SERVER` cannot connect to the VM audio server.
+
 The home page loads the hot list and categories. Search for a title (for
 example `Mr. Robot`), open it, and pick an episode. The player resumes from
 the saved position, shows `SUB INDO` when an Indonesian subtitle is available,
@@ -209,6 +221,15 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     body padded 96 px; Cari focused `#search-input`; Lanjut scrolled to
     `#continue-section`; Tema changed `default → ocean`; hidden while player
     is open; hidden on desktop.
+- Browser audio fixed and tested on 2026-12-22:
+  - Without PulseAudio environment, Chromium decoded audio
+    (`webkitAudioDecodedByteCount` > 0) but created no PipeWire client/stream.
+  - `native/moviecine-web` detects `/run/user/*/pulse/native`, exports
+    `XDG_RUNTIME_DIR` and `PULSE_SERVER`, and opens a dedicated Chrome profile.
+  - Tested with Google Chrome 159: playback created a `Google Chrome` stream
+    to `Dummy Output` (and to the monitor/discord capture), with
+    `muted=false`, `volume=1`, and `audioDecoded=29326`; the player now also
+    forces `video.muted=false` and `video.volume=1` on open.
 - Not tested: full-length playback to the end, visual subtitle sync on
   episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
   subtitles for titles other than Mr. Robot Season 1, and visual checks of
