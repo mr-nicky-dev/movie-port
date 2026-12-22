@@ -67,18 +67,61 @@ cp "$SO" "$WORK/apk/lib/arm64-v8a/libmain.so"
 ( cd "$WORK" && zip -q -u unsigned.apk classes.dex )
 "$BUILD_TOOLS/zipalign" -f -p 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 
+KEYSTORE_REPO="${KEYSTORE_REPO:-mr-nicky-dev/keystore}"
 KEYSTORE="${KEYSTORE:-$HOME/.android/moviecine-release.jks}"
-KEY_ALIAS="${KEY_ALIAS:-moviecine}"
-KEYSTORE_PASS="${KEYSTORE_PASS:-moviecine-release}"
-KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
-if [ ! -f "$KEYSTORE" ]; then
-  echo "==> Creating release keystore at $KEYSTORE"
+PROPS_LOCAL="$HOME/.android/moviecine-keystore.properties"
+
+gh_raw() {
+  command -v gh >/dev/null 2>&1 || return 1
+  gh api -H "Accept: application/vnd.github.raw" \
+    "repos/$KEYSTORE_REPO/contents/$1?ref=main" 2>/dev/null
+}
+
+if [ ! -s "$KEYSTORE" ]; then
+  echo "==> Keystore tidak ada di $KEYSTORE; mengambil dari repo privat $KEYSTORE_REPO"
   mkdir -p "$(dirname "$KEYSTORE")"
-  keytool -genkeypair -v -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
-    -dname "CN=mr-nicky-dev, OU=MovieCine, O=mr-nicky-dev, L=-, ST=-, C=ID" >/dev/null 2>&1
+  if [ -n "${KEYSTORE_B64:-}" ]; then
+    printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+  elif command -v gh >/dev/null 2>&1 && gh_raw "moviecine-release.jks" > "$KEYSTORE"; then
+    :
+  else
+    rm -f "$KEYSTORE"
+  fi
+  if [ ! -s "$KEYSTORE" ]; then
+    rm -f "$KEYSTORE"
+    echo "ERROR: keystore tidak ditemukan dan gagal mengambil dari $KEYSTORE_REPO." >&2
+    echo "Pastikan gh sudah login sebagai mr-nicky-dev (gh auth login) atau set GH_TOKEN." >&2
+    exit 1
+  fi
 fi
+
+if [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEYSTORE_PASS:-}" ] || [ -z "${KEY_PASS:-}" ]; then
+  PROPS=""
+  for cand in "${KEYSTORE_PROPS:-}" "$PROPS_LOCAL" "$KEYSTORE.props"; do
+    if [ -n "$cand" ] && [ -f "$cand" ]; then
+      PROPS="$cand"
+      break
+    fi
+  done
+  if [ -z "$PROPS" ] && command -v gh >/dev/null 2>&1; then
+    TMP_PROPS="/tmp/moviecine-keystore-$$.properties"
+    if gh_raw "keystore.properties" > "$TMP_PROPS" && [ -s "$TMP_PROPS" ]; then
+      PROPS="$TMP_PROPS"
+    fi
+  fi
+  if [ -n "$PROPS" ]; then
+    read_prop() { sed -n "s/^$1=//p" "$PROPS" | head -1; }
+    : "${KEY_ALIAS:=$(read_prop KEY_ALIAS)}"
+    : "${KEYSTORE_PASS:=$(read_prop KEYSTORE_PASS)}"
+    : "${KEY_PASS:=$(read_prop KEY_PASS)}"
+  fi
+fi
+[ -n "${KEY_ALIAS:-}" ] || KEY_ALIAS=moviecine
+[ -n "${KEY_PASS:-}" ] && [ -n "${KEYSTORE_PASS:-}" ] || {
+  echo "ERROR: KEYSTORE_PASS/KEY_PASS tidak ada. Set env atau sediakan keystore.properties dari repo $KEYSTORE_REPO." >&2
+  exit 1
+}
+[ -n "${KEY_PASS:-}" ] || KEY_PASS="$KEYSTORE_PASS"
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
   --ks-pass "pass:$KEYSTORE_PASS" --key-pass "pass:$KEY_PASS" \

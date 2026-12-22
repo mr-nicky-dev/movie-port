@@ -95,13 +95,14 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
 ./android/build.sh
 ```
 
-Hasil: `android/build-output/MovieCine-v1.0.0-arm64.apk`. Skrip membuat
-keystore rilis di `~/.android/moviecine-release.jks` bila belum ada (tidak
-di-commit). Keystore cadangan disimpan di repo privat
-`mr-nicky-dev/keystore` (`moviecine-release.jks`, beserta alias dan sandinya
-di README repo itu). Update berikutnya harus ditandatangani dengan kunci yang
-sama. Env yang bisa diatur: `KEYSTORE`, `KEYSTORE_PASS`, `KEY_ALIAS`,
-`KEY_PASS`.
+Hasil: `android/build-output/MovieCine-v1.0.0-arm64.apk`. Keystore rilis
+disimpan di repo privat `mr-nicky-dev/keystore` (`moviecine-release.jks` dan
+`keystore.properties`). Bila `~/.android/moviecine-release.jks` belum ada,
+`android/build.sh` mengambil keystore dan kredensialnya otomatis dari repo itu
+lewat `gh` (login `mr-nicky-dev` atau env `GH_TOKEN`). Skrip tidak membuat
+keystore baru. Update berikutnya harus ditandatangani dengan kunci yang sama.
+Env yang bisa diatur: `KEYSTORE`, `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS`,
+`KEYSTORE_PROPS`, `KEYSTORE_B64`, `KEYSTORE_REPO`.
 
 ### Yang sudah diuji (Android)
 
