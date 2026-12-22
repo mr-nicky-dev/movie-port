@@ -12,6 +12,36 @@ const state = {
   lastPayload: null,
 };
 
+const THEMES = [
+  { id: "default", name: "Merah" },
+  { id: "ocean", name: "Biru" },
+  { id: "emerald", name: "Hijau" },
+  { id: "violet", name: "Ungu" },
+  { id: "amber", name: "Amber" },
+];
+
+function applyTheme(id) {
+  if (!THEMES.some((t) => t.id === id)) id = "default";
+  document.documentElement.setAttribute("data-theme", id);
+  try { localStorage.setItem("moviecine-theme", id); } catch (_) { /* ignore */ }
+  document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-theme-pick") === id);
+  });
+}
+
+function themeName(id) {
+  const item = THEMES.find((t) => t.id === id);
+  return item ? item.name : "Merah";
+}
+
+function cycleTheme() {
+  const current = document.documentElement.getAttribute("data-theme") || "default";
+  const idx = THEMES.findIndex((t) => t.id === current);
+  const next = THEMES[(idx + 1) % THEMES.length];
+  applyTheme(next.id);
+  toast(`Tema: ${next.name}`);
+}
+
 let toastTimer = null;
 function toast(message) {
   toastEl.textContent = message;
@@ -124,6 +154,7 @@ function saveCurrentProgress(completed = false) {
 /* Player                                                              */
 /* ------------------------------------------------------------------ */
 function closePlayer() {
+  document.body.classList.remove("player-open");
   if (state.current) {
     const payload = buildProgressPayload(false);
     if (payload && payload.position > 1) postProgress(payload);
@@ -172,35 +203,80 @@ function openPlayer(detail, ep) {
   const saved = ep.progress || null;
   const resumeAt =
     saved && !saved.completed && saved.position > 5 ? Number(saved.position) || 0 : 0;
+  const totalDuration = ep.duration_seconds || (saved && saved.duration) || 0;
+  const initialPct = totalDuration > 0 ? Math.min(100, (resumeAt / totalDuration) * 100) : 0;
+  const epTitle = ep.title && String(ep.title) !== String(ep.episode) ? ` • ${esc(ep.title)}` : "";
 
+  document.body.classList.add("player-open");
   app.innerHTML = `
     <section class="player-view">
-      <div class="player-top">
-        <button class="ghost-btn" type="button" data-action="back-detail">← Kembali</button>
-        <div class="player-title">
-          <strong>${esc(detail.name)}</strong>
-          <span>Episode ${ep.episode}${ep.title && String(ep.title) !== String(ep.episode) ? " • " + esc(ep.title) : ""}${ep.duration ? " • " + esc(ep.duration) : ""}</span>
+      <div class="player-ambient" style="background-image:url('${esc(detail.pic)}')"></div>
+      <div class="player-content">
+        <div class="player-top">
+          <button class="ghost-btn player-back" type="button" data-action="back-detail">← Kembali</button>
+          <div class="player-heading">
+            ${detail.pic ? `<img class="player-thumb" src="${esc(detail.pic)}" alt="" onerror="this.style.display='none'">` : ""}
+            <div class="player-title">
+              <strong>${esc(detail.name)}</strong>
+              <span>Episode ${ep.episode}${epTitle}${ep.duration ? " • " + esc(ep.duration) : ""}</span>
+            </div>
+          </div>
+          <div class="player-tools">
+            <button class="chip-btn theme-cycle-btn" type="button" data-action="theme-cycle" title="Ganti tema warna">🎨 Tema</button>
+            ${ep.subtitle ? `<button class="chip-btn active" id="sub-toggle" type="button" data-action="toggle-sub">Sub Indo: Aktif</button>` : ""}
+            ${nextEp ? `<button class="chip-btn next-chip" type="button" data-action="next-ep">Episode Berikutnya →</button>` : ""}
+          </div>
         </div>
-        <div class="player-tools">
-          ${ep.subtitle ? `<button class="chip-btn active" id="sub-toggle" type="button" data-action="toggle-sub">Sub Indo: Aktif</button>` : ""}
-          ${nextEp ? `<button class="chip-btn" type="button" data-action="next-ep">Episode Berikutnya →</button>` : ""}
+
+        <div class="video-shell">
+          <div class="video-frame">
+            <div class="video-badges">
+              <span class="on-air-badge"><i></i> Sedang Diputar</span>
+              ${ep.subtitle ? `<span class="quality-badge">SUB INDO</span>` : ""}
+            </div>
+            <video id="video" controls playsinline preload="metadata">
+              ${ep.subtitle ? `<track kind="subtitles" src="${esc(ep.subtitle)}" srclang="id" label="Bahasa Indonesia" default>` : ""}
+            </video>
+            <div id="video-status" class="video-status">
+              <span class="spinner"></span>
+              <span id="video-status-text">Memuat stream...</span>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="video-shell">
-        <video id="video" controls playsinline preload="metadata">
-          ${ep.subtitle ? `<track kind="subtitles" src="${esc(ep.subtitle)}" srclang="id" label="Bahasa Indonesia" default>` : ""}
-        </video>
-        <div id="video-status" class="video-status">Memuat stream...</div>
-      </div>
-      <div class="player-meta">
-        <span>${ep.subtitle ? "Subtitle: Bahasa Indonesia" : "Subtitle Indonesia belum tersedia untuk episode ini"}</span>
-        <span>Progres tonton tersimpan otomatis</span>
+
+        <div class="player-dock">
+          <div class="dock-main">
+            <div class="dock-head">
+              <div>
+                <span class="eyebrow">Episode ${ep.episode}</span>
+                <h2>${esc(detail.name)}${epTitle ? ` <span>${epTitle}</span>` : ""}</h2>
+              </div>
+              <div class="dock-status"><span class="save-dot"></span> Progres tersimpan otomatis</div>
+            </div>
+            <div class="watch-bar">
+              <div class="watch-track"><i id="watch-fill" style="width:${initialPct.toFixed(1)}%"></i></div>
+              <span id="watch-time">${fmtTime(resumeAt)} / ${fmtTime(totalDuration)}</span>
+            </div>
+            <p class="dock-note">${ep.subtitle ? "Subtitle Bahasa Indonesia aktif. " : "Subtitle Indonesia belum tersedia untuk episode ini. "}Gunakan tombol 🎨 Tema untuk mengganti warna aplikasi saat menonton.</p>
+          </div>
+          ${nextEp ? `
+            <button class="next-card" type="button" data-action="next-ep">
+              <span class="next-label">Berikutnya</span>
+              <strong>Episode ${nextEp.episode}${nextEp.title && String(nextEp.title) !== String(nextEp.episode) ? " • " + esc(nextEp.title) : ""}</strong>
+              <span>${esc(nextEp.duration || "")}</span>
+              <span class="next-play">▶ Putar</span>
+            </button>
+          ` : ""}
+        </div>
       </div>
     </section>
   `;
 
   const video = document.getElementById("video");
   const status = document.getElementById("video-status");
+  const statusText = document.getElementById("video-status-text");
+  const watchFill = document.getElementById("watch-fill");
+  const watchTime = document.getElementById("watch-time");
   state.current = {
     detail,
     ep,
@@ -212,10 +288,19 @@ function openPlayer(detail, ep) {
     lastTime: 0,
   };
 
-  const hideStatus = () => status.classList.add("hidden");
+  const hideStatus = () => {
+    status.classList.add("hidden");
+  };
   const showStatus = (text) => {
-    status.textContent = text;
+    statusText.textContent = text;
     status.classList.remove("hidden");
+  };
+  const updateWatchUi = () => {
+    if (!state.current || state.current.video !== video) return;
+    const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : totalDuration;
+    const pct = dur > 0 ? Math.min(100, (video.currentTime / dur) * 100) : 0;
+    if (watchFill) watchFill.style.width = pct.toFixed(2) + "%";
+    if (watchTime) watchTime.textContent = `${fmtTime(video.currentTime)} / ${fmtTime(dur)}`;
   };
 
   const onReady = () => {
@@ -231,6 +316,7 @@ function openPlayer(detail, ep) {
       hideStatus();
     }
     setSubtitleMode(Boolean(ep.subtitle));
+    updateWatchUi();
     video.play().catch(() => {
       /* Autoplay may need a click on the video controls. */
       showStatus("Tekan tombol play untuk mulai");
@@ -268,17 +354,22 @@ function openPlayer(detail, ep) {
   video.addEventListener("timeupdate", () => {
     if (!state.current || state.current.video !== video) return;
     state.current.lastTime = video.currentTime;
+    updateWatchUi();
     if (video.currentTime - state.current.lastSavedAt >= 5) {
       state.current.lastSavedAt = video.currentTime;
       saveCurrentProgress(false);
     }
   });
   video.addEventListener("pause", () => {
-    if (state.current && state.current.video === video) saveCurrentProgress(false);
+    if (state.current && state.current.video === video) {
+      saveCurrentProgress(false);
+      updateWatchUi();
+    }
   });
   video.addEventListener("ended", () => {
     if (state.current && state.current.video === video) {
       saveCurrentProgress(true);
+      updateWatchUi();
       toast("Episode selesai");
     }
   });
@@ -562,6 +653,13 @@ async function openDetail(id, autoPlayEp) {
 /* ------------------------------------------------------------------ */
 document.getElementById("brand").addEventListener("click", () => showHome());
 document.getElementById("nav-home").addEventListener("click", () => showHome());
+document.getElementById("theme-dots").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-theme-pick]");
+  if (!btn) return;
+  const id = btn.getAttribute("data-theme-pick");
+  applyTheme(id);
+  toast(`Tema: ${themeName(id)}`);
+});
 searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   doSearch(searchInput.value);
@@ -587,6 +685,10 @@ app.addEventListener("click", (event) => {
   }
   if (action === "toggle-sub") {
     toggleSubtitle();
+    return;
+  }
+  if (action === "theme-cycle") {
+    cycleTheme();
     return;
   }
   if (action === "next-ep") {
@@ -637,4 +739,7 @@ window.addEventListener("beforeunload", () => {
   }
 });
 
+let savedTheme = "default";
+try { savedTheme = localStorage.getItem("moviecine-theme") || "default"; } catch (_) { /* ignore */ }
+applyTheme(savedTheme);
 showHome();

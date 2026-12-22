@@ -21,7 +21,14 @@ Working:
 - Streaming web app (`serve`): local browser UI with home/hot list, search,
   channel browsing, detail + episode list, HLS playback via vendored
   `hls.js`, watch progress saved per episode, and Indonesian subtitles
-  (SRT converted to WebVTT on request)
+  (SRT converted to WebVTT on request, rendered as plain outlined text
+  without a background box)
+- Cinematic player view: ambient poster backdrop, framed 16:9 video,
+  `SEDANG DIPUTAR` / `SUB INDO` badges, live watch bar, episode info dock,
+  next-episode card, and 5 color themes (Merah, Biru, Hijau, Ungu, Amber)
+  saved in browser `localStorage`
+- Responsive mobile layout: wrapped top bar, 2-column poster grid, compact
+  detail page, full-width mobile player layout, touch-friendly buttons
 
 Not covered:
 
@@ -180,8 +187,22 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     cue rendered in the player screenshot. The toggle switched mode
     `hidden` → `showing`. All 10 episodes returned valid WebVTT (558–935 cues
     each).
+- Player UI, themes, mobile layout, and subtitle style tested on 2026-12-22
+  with Chromium 150 + chromedriver:
+  - Desktop frame matched the video ratio (1.78, 565×318 in the test
+    viewport); dock, live watch bar, and next-episode card rendered.
+  - Theme cycle changed `default → ocean → emerald → violet`; clicking a
+    theme dot changed the theme and the choice persisted in `localStorage`
+    after reload. No browser console errors.
+  - Mobile emulation 390×844: `scrollWidth` stayed 390 (no horizontal
+    overflow), top bar 101 px with theme dots visible, detail poster 140 px,
+    player top bar hidden while playing, player tools wrapped without
+    overflow, video frame 390×219.
+  - Subtitle cue rendered as white text with shadow only; the black cue
+    background was removed on both desktop and mobile.
 - Not tested: full-length playback to the end, visual subtitle sync on
-  episodes 2–10, physical audio output (VM only exposes `Dummy Output`), and
-  subtitles for titles other than Mr. Robot Season 1.
+  episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
+  subtitles for titles other than Mr. Robot Season 1, and visual checks of
+  every theme and every mobile screen size.
 - The APK is a third-party movie app; use it only for content you have the
   right to access.
