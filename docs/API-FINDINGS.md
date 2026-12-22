@@ -124,9 +124,36 @@ menerima **hex uppercase**. Rumus: `sign = MD5(key + androidid + vod_id + ts)`
 (upper). Nilai `device_id` di URL sama dengan `androidid` + `vod_id` di body.
 
 Yang diuji: analisis statis (REA/Capstone/Androguard), unpack `.mips`/`.bmp`,
-live `POST /api/vod/info_new` sukses (`code 10000`). Yang belum diuji: menjalankan
-SDK/APK di perangkat Android (sesuai AGENTS.md tidak memakai emulator), dan
-streaming m3u8 langsung (403, butuh proxy P2P SDK).
+live `POST /api/vod/info_new` sukses (`code 10000`).
+
+### 3.2 Sign URL stream (`wsSecret`/`wsTime`)
+
+Fungsi `hls_source::source_get_request_uri` (ELF dalam `0xcc4a4`, mode
+`ck_t % 10 == 1` dan `ck_tf == 16` di `0xcca1c`) memakai:
+
+```
+key      = sim_sek_decode_str(ck, ck_p)
+         = RC4(ASCII(table[ck_p]), hex_decode(ck))
+wsTime   = hex(unix_time_seconds)                    # huruf kecil
+wsSecret = MD5(key + url_path_tanpa_query + wsTime)  # huruf kecil
+```
+
+Tabel 64 kunci 32 karakter ada di vaddr `0x2de370` (file offset `0x2ce370`
+pada ELF dalam 2026). Untuk `ck_p=0`, key yang didapat dari `ck` di config
+adalah `00b5f05c40b4f1d91dbc9b3fd8a059ef`.
+
+- Playlist: `url?wsSecret=<...>&wsTime=<hex>`.
+- Segmen `.ts`: segmen sudah punya query `?sz=...&m8=...`, jadi tambahkan
+  `&wsSecret=<...>&wsTime=<hex>`; path md5 hanya path `.ts` tanpa query.
+- Hasil uji live (2026-12-22): playlist `http://79ee7.q2w7.com/vod/1/2025/06/24/7d3d1366a2ad/index5.m3u8`
+  HTTP 200 (300 segmen), segmen pertama HTTP 206 dengan byte awal `47 40 11 10`
+  (MPEG-TS).
+- Implementasi ada di `native/moviecine.py` (`derive_ws_key`,
+  `sign_stream_url`, `StreamProxy`).
+
+Yang belum diuji: menjalankan SDK/APK di perangkat Android (sesuai AGENTS.md
+tidak memakai emulator), dan protokol P2P peer/tracker penuh (stream didapat
+langsung dari CDN tanpa peer P2P).
 
 ## 4. Analisis native dengan REA + Kuna
 
@@ -164,9 +191,13 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
 
 ## 4.1 Catatan pengujian
 
-- Diuji: analisis statis, unpack lib 2026, live API `/api/vod/info_new`.
+- Diuji: analisis statis, unpack lib 2026, live API `/api/vod/info_new`,
+  sign URL `wsSecret`/`wsTime`, playlist 200, segmen 206, decode `ffmpeg`
+  8 detik (exit 0), dan pemutaran `ffplay` pada `DISPLAY=:0` untuk
+  Mr. Robot Season 1 Episode 1 (`vod_id=659701755`); video tampil.
 - Tidak diuji: eksekusi APK/SDK di Android atau emulator (dilarang AGENTS.md),
-  dan pemutaran stream nyata karena `vod_url` langsung mengembalikan 403.
+  protokol P2P penuh, dan audio (VM tidak punya `/dev/snd`; `ffplay` memakai
+  dummy audio).
 
 ## 5. Status
 
@@ -174,6 +205,6 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
 - Metadata detail via API mobile (`/api/vod/info_new`): berfungsi dengan sign
   P2P yang sudah ditemukan.
 - Metadata detail via API web: berfungsi, tetapi `vod_url` placeholder.
-- Streaming nyata: belum berhasil; `vod_url` mengembalikan 403 saat diambil
-  langsung, jadi proxy P2P SDK masih perlu direproduksi atau ditemukan
-  parameter request stream yang benar.
+- Streaming nyata: berhasil dengan sign `wsSecret`/`wsTime` dan proxy HLS
+  lokal. `vod_url` tanpa sign tetap 403. Video Mr. Robot Season 1 Episode 1
+  sudah diputar di VM ini; audio belum diuji karena tidak ada perangkat suara.

@@ -14,13 +14,18 @@ Working:
 - Search (`/api/search/result`), hot search (`/api/search/hot_search`)
 - Video detail (`/api/vod/info_new`) with the P2P verify signature
 - Response decryption and request signing
+- Stream playback: signs `m3u8` and `.ts` URLs with `wsSecret`/`wsTime`
+  (from the 2026 SDK), serves them through a local HLS proxy, and launches
+  `vlc` (non-root), `ffplay`, or `mpv`
+- Episode selection with `play <vod_id> --episode N` (1-based)
 
-Blocked:
+Not covered:
 
-- Direct stream playback. Detail responses give `vod_collection[].vod_url`
-  (for example an `index5.m3u8` URL) but a direct GET returned HTTP 403.
-  The app routes these URLs through its P2P SDK local proxy
-  (`is_p2p: 1`); that proxy is not reproduced yet.
+- Full P2P peer/tracker protocol. Playback works through the direct CDN URL
+  with the recovered URL signature, without P2P peers.
+- Audio in the test VM: there is no `/dev/snd` device, so `ffplay` runs with
+  dummy audio and video only. A machine with a working audio device can use
+  normal sound.
 
 ## Requirements
 
@@ -49,6 +54,8 @@ python3 moviecine.py search "love"
 python3 moviecine.py hot
 python3 moviecine.py detail 1503427517
 python3 moviecine.py play 1503427517
+python3 moviecine.py play 1503427517 --episode 2
+python3 moviecine.py play 1503427517 --no-launch   # print signed URL only
 ```
 
 Config and guest token are stored in `~/.config/moviecine-linux/config.json`.
@@ -88,6 +95,15 @@ is_vvv, is_language, is_display, app_language, en_al
   `MD5("Zox882LYjEn4Rqpa" + androidid + vod_id + cur_time).upper()`;
   the key is the `device_encrypt_key` from the bundled `libpp_hls.so` config.
   Tested live with `vod_id=659701755`: response code `10000`.
+- Stream URL signing (2026 SDK `hls_source::source_get_request_uri`,
+  `ck_t=1`/`ck_tf=16` branch):
+  - `key = RC4(table[ck_p], hex_decode(ck))` with `ck_p=0`; for the current
+    `ck`, `key = 00b5f05c40b4f1d91dbc9b3fd8a059ef`.
+  - `wsTime = hex(unix_time_seconds)` (lowercase hex).
+  - `wsSecret = MD5(key + url_path_without_query + wsTime)` (lowercase hex).
+  - Append `?wsSecret=...&wsTime=...` for the playlist, or
+    `&wsSecret=...&wsTime=...` for `.ts` segments (which already have a query).
+  - Tested live: `m3u8` returns HTTP 200 and segments return HTTP 206/200.
 
 Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
 
@@ -108,10 +124,13 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
 
 ## Notes
 
-- The app's stream URLs are wrapped through its P2P SDK local proxy
-  (`http://127.0.0.1:<port>/resource.m3u8?...`), with `is_p2p` markers in
-  episode data. A raw `vod_url` from `/api/vod/info_new` returned HTTP 403
-  in testing; the Linux client needs to reproduce that proxy or find the
-  required stream request parameters.
+- The app wraps stream URLs through its P2P SDK local proxy; this client
+  implements its own small local HLS proxy to rewrite playlist segments and
+  sign each request. The upstream CDN requires `wsSecret`/`wsTime`; a raw
+  `vod_url` still returns HTTP 403.
+- Tested on 2026-12-22: Episode 1 of Mr. Robot (`vod_id=659701755`) decoded
+  with `ffmpeg` for 8 seconds (exit 0) and played in `ffplay` on `DISPLAY=:0`
+  (video visible at the USA Network opening). Audio was not tested because
+  the VM has no sound device.
 - The APK is a third-party movie app; use it only for content you have the
   right to access.
