@@ -195,9 +195,12 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
   sign URL `wsSecret`/`wsTime`, playlist 200, segmen 206, decode `ffmpeg`
   8 detik (exit 0), dan pemutaran `ffplay` pada `DISPLAY=:0` untuk
   Mr. Robot Season 1 Episode 1 (`vod_id=659701755`); video tampil.
+- Diuji audio: track AAC 48 kHz mono terdeteksi, `volumedetect` mean -26.8 dB
+  dan max -8.7 dB; stream `ffplay` aktif ke PipeWire/PulseAudio (`PULSE_SERVER`
+  + `XDG_RUNTIME_DIR` dideteksi otomatis). VM hanya punya sink `Dummy Output`
+  tanpa kartu suara fisik, jadi suara tidak terdengar di VM ini.
 - Tidak diuji: eksekusi APK/SDK di Android atau emulator (dilarang AGENTS.md),
-  protokol P2P penuh, dan audio (VM tidak punya `/dev/snd`; `ffplay` memakai
-  dummy audio).
+  protokol P2P penuh, dan output suara ke perangkat keras nyata.
 
 ## 5. Status
 
@@ -207,4 +210,5 @@ Hasil `rea analyze /tmp/apk/lib/arm64-v8a/libpp_hls.so --provider kuna`:
 - Metadata detail via API web: berfungsi, tetapi `vod_url` placeholder.
 - Streaming nyata: berhasil dengan sign `wsSecret`/`wsTime` dan proxy HLS
   lokal. `vod_url` tanpa sign tetap 403. Video Mr. Robot Season 1 Episode 1
-  sudah diputar di VM ini; audio belum diuji karena tidak ada perangkat suara.
+  sudah diputar di VM ini. Audio sudah mengalir ke PipeWire/PulseAudio, tetapi
+  VM hanya punya sink `Dummy Output` sehingga suara tidak bisa didengar di sini.

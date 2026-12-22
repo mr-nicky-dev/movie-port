@@ -23,9 +23,11 @@ Not covered:
 
 - Full P2P peer/tracker protocol. Playback works through the direct CDN URL
   with the recovered URL signature, without P2P peers.
-- Audio in the test VM: there is no `/dev/snd` device, so `ffplay` runs with
-  dummy audio and video only. A machine with a working audio device can use
-  normal sound.
+- Audio in the test VM: the player now connects to PulseAudio/PipeWire
+  (`XDG_RUNTIME_DIR` + `PULSE_SERVER` are detected automatically). The VM has
+  no physical sound card; PipeWire only exposes `Dummy Output`, so sound data
+  is decoded and sent to the sink but cannot be heard on this VM. A machine
+  with a real audio sink gets normal sound.
 
 ## Requirements
 
@@ -130,7 +132,8 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
   `vod_url` still returns HTTP 403.
 - Tested on 2026-12-22: Episode 1 of Mr. Robot (`vod_id=659701755`) decoded
   with `ffmpeg` for 8 seconds (exit 0) and played in `ffplay` on `DISPLAY=:0`
-  (video visible at the USA Network opening). Audio was not tested because
-  the VM has no sound device.
+  (video visible at the USA Network opening). Audio is AAC 48 kHz mono,
+  non-silent (`volumedetect` mean -26.8 dB, max -8.7 dB), and reaches the
+  PipeWire `Dummy Output` sink; the VM has no physical audio device.
 - The APK is a third-party movie app; use it only for content you have the
   right to access.

@@ -435,6 +435,23 @@ class StreamProxy:
 # --------------------------------------------------------------------------
 # Player
 # --------------------------------------------------------------------------
+def _player_env(player):
+    env = os.environ.copy()
+    pulse = None
+    for candidate in sorted(Path("/run/user").glob("*/pulse/native")):
+        if candidate.exists():
+            pulse = str(candidate)
+            break
+    if pulse:
+        env.setdefault("XDG_RUNTIME_DIR", str(Path(pulse).parent.parent))
+        env.setdefault("PULSE_SERVER", "unix:" + pulse)
+        if player == "ffplay":
+            env["SDL_AUDIODRIVER"] = "pulse"
+    elif player == "ffplay" and not Path("/dev/snd/controlC0").exists():
+        env["SDL_AUDIODRIVER"] = "dummy"
+    return env
+
+
 def launch_player(url, wait=False):
     candidates = []
     if os.geteuid() != 0:
@@ -443,11 +460,7 @@ def launch_player(url, wait=False):
     for cmd in candidates:
         if subprocess.run(["which", cmd[0]], capture_output=True).returncode != 0:
             continue
-        env = None
-        if cmd[0] == "ffplay" and not os.path.exists("/dev/snd"):
-            env = os.environ.copy()
-            env["SDL_AUDIODRIVER"] = "dummy"
-        proc = subprocess.Popen(cmd, env=env)
+        proc = subprocess.Popen(cmd, env=_player_env(cmd[0]))
         if wait:
             proc.wait()
         return cmd[0]
