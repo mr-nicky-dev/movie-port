@@ -1,0 +1,2549 @@
+1
+00:00:06,242 --> 00:00:08,712
+Steel Mountain.
+Dilema para hacker.
+
+2
+00:00:08,712 --> 00:00:11,592
+Bagaimana saat sekumpulan data
+yang ingin kau hancurkan...
+
+3
+00:00:11,592 --> 00:00:13,382
+...tiba-tiba menghilang?
+
+4
+00:00:14,562 --> 00:00:17,862
+<i>Halo, Evil Corp.
+Kami fsociety.</i>
+
+5
+00:00:18,962 --> 00:00:21,372
+Tamu kehormatan kita.
+Beri penghormatan.
+
+6
+00:00:21,372 --> 00:00:22,252
+Dark Army?
+
+7
+00:00:22,252 --> 00:00:23,962
+<i>Mereka tak punya aturan.
+Mereka meretas siapa saja,...</i>
+
+8
+00:00:23,962 --> 00:00:26,052
+<i>...para teroris, Korea Utara,
+Iran, Russia..</i>
+
+9
+00:00:26,052 --> 00:00:27,852
+Albumku baru saja keluar.
+
+10
+00:00:27,852 --> 00:00:29,002
+<i>Tolong beli CD-ku.</i>
+
+11
+00:00:29,012 --> 00:00:30,632
+Dia mengambil alih
+rekeningku, Ollie.
+
+12
+00:00:30,632 --> 00:00:34,442
+Kita tak mungkin menyerang
+jaringan AllSafe karena hal ini.
+
+13
+00:00:34,482 --> 00:00:36,422
+<i>Bisakah kita dengarkan
+rencananya?</i>
+
+14
+00:00:36,422 --> 00:00:38,192
+Sudah sejauh mana
+soal Steel Mountain?
+
+15
+00:00:38,482 --> 00:00:42,138
+Aku tahu cara mengambil data cadangannya
+tanpa harus ledakkan pipanya.
+
+16
+00:00:43,402 --> 00:00:45,652
+<i>Apa yang orang normal lakukan
+saat merasakan kesedihan ini?</i>
+
+17
+00:00:45,652 --> 00:00:48,101
+<i>Mereka akan temui
+teman atau keluarga.</i>
+
+18
+00:00:48,722 --> 00:00:50,361
+<i>Aku mengonsumsi morfin.</i>
+
+19
+00:00:58,295 --> 00:01:07,313
+Diterjemahkan oleh:
+<i><font color="#ff1717">Alif Fikri Aulia</font></i>
+
+20
+00:01:07,338 --> 00:01:15,880
+Diterjemahkan oleh:
+<font color="#17b6c8"><i>@aliffikriaulia</i></font>
+
+21
+00:01:17,902 --> 00:01:18,962
+<i>Ini dia.</i>
+
+22
+00:01:19,172 --> 00:01:21,772
+<i>Setelah semua pencarian, penggerusan,
+penyatuan serbuk,...</i>
+
+23
+00:01:21,782 --> 00:01:23,372
+<i>...hanya ini yang tersisa.</i>
+
+24
+00:01:23,640 --> 00:01:26,180
+<i>Satu garis.
+Garis terakhir.</i>
+
+25
+00:01:26,962 --> 00:01:29,732
+<i>Akibat dari melaporkan Vera
+dan menemui Mr. Robot,...</i>
+
+26
+00:01:29,732 --> 00:01:33,082
+<i>...menciptakanmu,
+semuanya hingga saat ini.</i>
+
+27
+00:01:33,772 --> 00:01:36,942
+<i>Aku yang memilih ini.
+Memilih semua ini.</i>
+
+28
+00:01:40,668 --> 00:01:43,282
+Fasilitas penyimpanan data
+seperti Steel Mountain,...
+
+29
+00:01:43,282 --> 00:01:46,742
+...memikiliki standar
+penyimpanan LTO-9 <font color="#e90707"><i>(*1)</i></font>.
+
+30
+00:01:46,742 --> 00:01:49,612
+Nilai suhunya
+antara 16°C dan 35°C.
+
+31
+00:01:50,066 --> 00:01:51,755
+Besi oksida di pita magnetik...
+
+32
+00:01:51,755 --> 00:01:54,847
+...menempel pada poliuretan
+dengan zat pengikat.
+
+33
+00:02:01,192 --> 00:02:05,312
+Jika kondisi sistem tata udara
+melampaui 35°,...
+
+34
+00:02:05,498 --> 00:02:09,218
+...perekat di poliuretan akan meleleh
+dan data jadi tak bisa terbaca.
+
+35
+00:02:30,592 --> 00:02:32,269
+Inilah yang akan kita lakukan.
+
+36
+00:02:32,475 --> 00:02:35,762
+Jika papan sirkuit ini dipasang
+di belakang termostat <font color="#e90707"><i>(*2)</i></font>,...
+
+37
+00:02:35,762 --> 00:02:38,465
+...itu akan memungkinkan kita
+menanam backdoor asimetris...
+
+38
+00:02:38,465 --> 00:02:41,812
+...lalu membuat VPN
+di intranet Steel Mountain.
+
+39
+00:02:42,092 --> 00:02:44,742
+Kita semua tahu apa itu
+Raspberry Pi.
+
+40
+00:02:44,922 --> 00:02:46,529
+Apa intinya?
+
+41
+00:02:48,782 --> 00:02:52,282
+Dia ingin menyusupi sistem
+kontrol iklim Steel Mountain,...
+
+42
+00:02:52,382 --> 00:02:54,072
+...meningkatkan panas
+di fasilitas itu...
+
+43
+00:02:54,072 --> 00:02:56,455
+...untuk menghancurkan
+semua pita magnetik.
+
+44
+00:02:56,728 --> 00:02:58,814
+Dan menurutmu dengan
+menempelkan ini di termostat...
+
+45
+00:02:58,814 --> 00:03:00,828
+...bisa melakukan itu semua?
+
+46
+00:03:01,628 --> 00:03:04,282
+Dengan software yang tepat
+dan dirancang khusus.
+
+47
+00:03:04,282 --> 00:03:06,142
+Akan kuhentikan risetku
+tentang fasilitasnya,...
+
+48
+00:03:06,142 --> 00:03:09,239
+...dan mulai menargetkan termostat
+mana yang paling mudah diakses.
+
+49
+00:03:09,264 --> 00:03:10,557
+Ya, itu semua ide bagus,...
+
+50
+00:03:10,557 --> 00:03:13,310
+...tapi kita masih harus
+masuk ke gedungnya.
+
+51
+00:03:14,402 --> 00:03:16,982
+Di sana.
+Jauh di pegunungan Adirondacks.
+
+52
+00:03:16,982 --> 00:03:20,382
+Di 145 hektar lebih,
+bekas pertambangan batu kapur.
+
+53
+00:03:20,382 --> 00:03:24,932
+Gerbang baja 3 ton,
+penjaga bersenjata 24 jam penuh,...
+
+54
+00:03:24,932 --> 00:03:28,072
+...kamera sirkuit tertutup,
+staf pengawasan jaringan.
+
+55
+00:03:28,823 --> 00:03:31,242
+Yakin kau tak ingin
+meledakkannya saja?
+
+56
+00:03:36,007 --> 00:03:39,467
+Yang kita butuhkan hanyalah
+satu celah keamanan.
+
+57
+00:03:39,642 --> 00:03:42,788
+Lihatlah tempat ini.
+Dibangun untuk tak punya celah.
+
+58
+00:03:44,644 --> 00:03:48,161
+Kulihat sekitar..
+6 orang sedang berjalan-jalan.
+
+59
+00:03:55,843 --> 00:03:57,263
+Kau baik-baik saja?
+
+60
+00:04:02,062 --> 00:04:03,336
+Apa-apaan ini?
+
+61
+00:04:03,602 --> 00:04:05,063
+Mau ke mana kau?
+
+62
+00:04:05,862 --> 00:04:07,536
+Kita sudah selesai, 'kan?
+
+63
+00:04:08,652 --> 00:04:11,112
+<i>Sudah saatnya timbul
+"gejala putus zat"</i><font color="#e90707"><i>(*3)</i></font>.
+
+64
+00:04:11,502 --> 00:04:12,442
+<i>Ingat?</i>
+
+65
+00:04:16,902 --> 00:04:19,192
+<i>Aku tahu, aku melanggar
+aturanku sendiri.</i>
+
+66
+00:04:19,592 --> 00:04:21,429
+<i>Tapi aku tak punya suboxone.</i>
+
+67
+00:04:21,532 --> 00:04:25,452
+<i>Yang kupunya.. depresi klinis,
+kegelisahan sosial.</i>
+
+68
+00:04:25,462 --> 00:04:28,992
+<i>Pekerjaan siang, pekerjaan malam,
+hubungan yang membingungkan.</i>
+
+69
+00:04:28,992 --> 00:04:30,923
+<i>Orang lain bergantung padaku.</i>
+
+70
+00:04:31,102 --> 00:04:33,922
+<i>Menjatuhkan perusahaan
+terbesar di dunia.</i>
+
+71
+00:04:34,512 --> 00:04:36,610
+<i>Dan aku yang memilih itu semua.</i>
+
+72
+00:04:37,235 --> 00:04:40,116
+<i>Garis ini selalu ingin jadi
+milikku sepanjang hidupku.</i>
+
+73
+00:04:40,242 --> 00:04:43,872
+<i>Diracik di beberapa lab di Meksiko,
+dikemas jadi sebuah pil,...</i>
+
+74
+00:04:43,872 --> 00:04:45,832
+<i>...dikirim ke negara-negara
+yang akan dikemas...</i>
+
+75
+00:04:45,832 --> 00:04:48,222
+<i>...dengan sebuah logo dan
+dikenai pajak pemerintah,...</i>
+
+76
+00:04:48,222 --> 00:04:50,952
+<i>...dicuri oleh penjaga yang disuap,
+dijual ke anak buah Vera,...</i>
+
+77
+00:04:50,952 --> 00:04:53,892
+<i>...lalu dijual kembali ke Shayla,
+lalu padaku.</i>
+
+78
+00:04:54,190 --> 00:04:57,511
+<i>Obat ini membutuhkanku
+seperti halnya aku membutuhkannya.</i>
+
+79
+00:04:57,649 --> 00:05:00,012
+<i>Saat ditakdirkan,
+semua pilihan membawaku...</i>
+
+80
+00:05:00,012 --> 00:05:01,932
+<i>...lebih dekat dengan
+sebuah garis.</i>
+
+81
+00:05:02,492 --> 00:05:05,252
+<i>Garis ini.
+Garis terakhir ini.</i>
+
+82
+00:05:06,052 --> 00:05:07,112
+<i>Aku janji.</i>
+
+83
+00:05:07,328 --> 00:05:12,256
+<font color="#c0c0c0">--</font>Mr. Robot<font color="#c0c0c0">--</font>
+<font color="#2291ff">Season</font> 1 <font color="#2291ff">Episode</font> 04
+<font color="#b2b2b2"><i>"eps.1.3_da3m0ns.mp4"</i></font>
+
+84
+00:05:16,815 --> 00:05:18,592
+<i>Hari ini akan jadi
+yang terburuk.</i>
+
+85
+00:05:18,758 --> 00:05:22,018
+<i>Mampu melalui beberapa hari ke depan,
+lalu aku akan 'bersih'.</i>
+
+86
+00:05:40,971 --> 00:05:42,360
+Mau apa kau?!
+
+87
+00:06:15,859 --> 00:06:17,757
+Ini aku, buka pintunya.
+
+88
+00:06:22,242 --> 00:06:24,050
+Seharusnya kau tak perlu
+repot buka pintunya,...
+
+89
+00:06:24,050 --> 00:06:27,102
+...tapi kau malah menguncinya
+seolah melarangku masuk.
+
+90
+00:06:31,294 --> 00:06:32,680
+Kenapa kau ke sini?
+
+91
+00:06:32,705 --> 00:06:34,782
+Romero dapat sedikit kejelasan
+tentang rencana kecilmu,...
+
+92
+00:06:34,782 --> 00:06:36,972
+...dan itu membutuhkanmu.
+
+93
+00:06:37,327 --> 00:06:40,486
+Baik, ayo berangkat/
+Apa yang terjadi denganmu?
+
+94
+00:06:41,018 --> 00:06:42,838
+Tampangmu berantakan sekali.
+
+95
+00:06:43,432 --> 00:06:44,731
+Aku baik-baik saja.
+
+96
+00:06:55,279 --> 00:06:58,039
+Dengar, rencana ini
+takkan berhasil.
+
+97
+00:06:58,312 --> 00:07:00,095
+Kenapa begitu?
+
+98
+00:07:01,006 --> 00:07:02,904
+Aku sudah lakukan pengintaian
+di Steel Mountain.
+
+99
+00:07:02,904 --> 00:07:05,229
+Dan menemukan suatu masalah.
+Masalah yang sangat besar.
+
+100
+00:07:05,271 --> 00:07:08,052
+Evil Corp telah meningkatkan
+protokol keamanan mereka.
+
+101
+00:07:08,102 --> 00:07:10,986
+Menurutku itu sangat sulit,
+tapi masih mungkin.
+
+102
+00:07:11,032 --> 00:07:13,595
+Sudah kubilang,
+mereka punya kelemahan.
+
+103
+00:07:13,595 --> 00:07:16,122
+Lalu bagaimana setelah kita
+meretas penyimpanan di New York?
+
+104
+00:07:16,122 --> 00:07:17,982
+Selanjutnya kita harus
+pergi ke Nashville,...
+
+105
+00:07:17,982 --> 00:07:21,182
+...kemudian Colorado,
+kemudian San Jose,...
+
+106
+00:07:21,232 --> 00:07:23,332
+...kemudian Tallahassee.
+
+107
+00:07:24,842 --> 00:07:27,712
+Tampaknya ini benar-benar buruk.
+
+108
+00:07:27,712 --> 00:07:29,632
+Mereka menyalin secara
+fisik lalu mengirim...
+
+109
+00:07:29,632 --> 00:07:31,502
+...semua data analog cadangan.
+
+110
+00:07:31,522 --> 00:07:34,392
+Lima fasilitas penyimpanan
+besar di seluruh negeri.
+
+111
+00:07:34,392 --> 00:07:37,372
+Sekarang, mungkin saja,
+dan sangat mungkin...
+
+112
+00:07:37,372 --> 00:07:40,541
+...kita masuk ke salah satunya,
+tapi tak mungkin kita masuk ke semuanya.
+
+113
+00:07:40,541 --> 00:07:42,124
+Begitu kita membakar
+satu penyimpanan,...
+
+114
+00:07:42,124 --> 00:07:45,171
+...akan mereka perkuat semua
+sistem kontrol iklim mereka.
+
+115
+00:07:45,171 --> 00:07:47,777
+Tak peduli seberapa besar
+kita merusaknya, rencana ini sia-sia.
+
+116
+00:07:47,777 --> 00:07:49,610
+Dari mana kau dapatkan ini?
+
+117
+00:07:49,672 --> 00:07:50,662
+Apa maksudmu?
+
+118
+00:07:50,662 --> 00:07:52,919
+Kita masih ada dalam
+jaringan Evil Corp.
+
+119
+00:07:54,422 --> 00:07:55,836
+Sial.
+
+120
+00:07:57,052 --> 00:07:59,022
+Inilah yang Tyrell maksud.
+
+121
+00:07:59,542 --> 00:08:02,372
+Apa katamu barusan?
+Tyrell?
+
+122
+00:08:02,372 --> 00:08:04,062
+Seperti Tyrell Wellick?
+
+123
+00:08:05,242 --> 00:08:06,290
+Ya.
+
+124
+00:08:07,802 --> 00:08:12,569
+Sejak kapan kau dan Direktur Teknologi
+Evil Corp bersahabat?
+
+125
+00:08:13,617 --> 00:08:16,777
+Dia bilang ini baru akan
+terjadi tanggal 1 April.
+
+126
+00:08:16,902 --> 00:08:18,959
+Sekarang baru tanggal 29 Maret.
+
+127
+00:08:20,382 --> 00:08:22,281
+Kita masih punya beberapa hari.
+
+128
+00:08:22,582 --> 00:08:24,254
+Kita masih punya waktu.
+
+129
+00:08:24,612 --> 00:08:27,736
+Semua pita magnetik mereka masih
+ada di penyimpanan New York.
+
+130
+00:08:27,773 --> 00:08:30,713
+Yang artinya,
+kita berangkat hari ini.
+
+131
+00:08:34,542 --> 00:08:36,797
+Kita sama sekali belum siap.
+
+132
+00:08:37,002 --> 00:08:40,082
+Aku sudah mengunduh semua
+file PDF yang diperlukan...
+
+133
+00:08:40,082 --> 00:08:42,562
+...yang berisi denah untuk
+menargetkan termostat.
+
+134
+00:08:42,572 --> 00:08:45,484
+Itu butuh perencanaan, dan tak
+bisa kulakukan dalam mobil.
+
+135
+00:08:45,509 --> 00:08:48,511
+Mungkin tak butuh waktu lama untuk
+menyusupi jaringan SCADA<font color="#e90707"><i>(*4)</i></font> gedung itu.
+
+136
+00:08:48,511 --> 00:08:50,445
+Apalagi dengan beberapa bantuan.
+
+137
+00:08:50,683 --> 00:08:51,752
+Kalian berangkat saja...
+
+138
+00:08:51,752 --> 00:08:54,662
+...sementara Trenton membantuku
+mengerjakan distro-nya.
+
+139
+00:08:54,662 --> 00:08:56,101
+Akan kami lakukan secepatnya.
+
+140
+00:08:56,152 --> 00:08:58,462
+Kalian bisa mengunduhnya dari
+server FTP begitu tiba di sana.
+
+141
+00:08:58,462 --> 00:08:59,540
+Bagaimana dengan
+yang di Tiongkok?
+
+142
+00:08:59,540 --> 00:09:01,502
+Kita harus lakukan
+serangannya sebelum Selasa.
+
+143
+00:09:01,502 --> 00:09:03,392
+Jangan khawatirkan soal
+pusat data di Tiongkok.
+
+144
+00:09:03,402 --> 00:09:06,152
+Akan kutemui teman Dark Army-ku,
+begitu kalian berangkat.
+
+145
+00:09:06,242 --> 00:09:07,962
+Kau akan temui...
+
+146
+00:09:07,962 --> 00:09:11,014
+...kru hacker paling
+berbahaya di dunia?
+
+147
+00:09:13,478 --> 00:09:16,482
+Kalian semua salah menempatkan
+pemikiran bersama kalian.
+
+148
+00:09:16,482 --> 00:09:18,502
+Kita sudah rencanakan
+ini berbulan-bulan.
+
+149
+00:09:18,612 --> 00:09:21,052
+Sekarang kalian akan main-main
+hanya karena dia bilang begitu?
+
+150
+00:09:21,052 --> 00:09:22,632
+Rencana ini sia-sia.
+
+151
+00:09:24,082 --> 00:09:25,854
+Rencana ini pasti berhasil.
+
+152
+00:09:25,921 --> 00:09:27,430
+Dan kalau pun kita berhasil
+sampai ke sana,...
+
+153
+00:09:27,430 --> 00:09:29,562
+...aku masih perlu persiapkan
+rekayasa sosialnya,...
+
+154
+00:09:29,562 --> 00:09:32,402
+...dan kita tidak tahu
+siapa yang akan masuk.
+
+155
+00:09:37,612 --> 00:09:40,572
+Ini rencanaku.
+Aku yang akan masuk.
+
+156
+00:09:41,112 --> 00:09:42,172
+Dengar, kawan..
+
+157
+00:09:43,689 --> 00:09:45,433
+Mungkin kau bisa menyembunyikannya
+dari orang-orang ini,...
+
+158
+00:09:45,433 --> 00:09:47,694
+...tapi aku bisa mengenali
+seorang pecandu.
+
+159
+00:09:47,932 --> 00:09:50,102
+Dengan kondisimu, kau takkan
+bisa melakukan apa-apa...
+
+160
+00:09:50,102 --> 00:09:53,461
+...kecuali muntah-muntah
+atau masturbasi.
+
+161
+00:09:53,461 --> 00:09:54,522
+Seperti katamu,...
+
+162
+00:09:54,522 --> 00:09:57,082
+...dalam tiga hari, satu Steel Mountain
+akan menjadi lima.
+
+163
+00:09:57,082 --> 00:09:59,322
+Itu tidak bagus,
+untuk rencana mana pun.
+
+164
+00:10:02,602 --> 00:10:04,582
+Ada yang tidak beres dengannya.
+
+165
+00:10:04,682 --> 00:10:07,909
+Ya, tapi dia sudah
+membawa kita sejauh ini.
+
+166
+00:10:08,224 --> 00:10:10,015
+Aku tetap tak memercayainya.
+
+167
+00:10:10,082 --> 00:10:12,544
+Ini bukan soal
+kepercayaan, ingat?
+
+168
+00:10:18,472 --> 00:10:20,282
+Terima kasih, Bu.
+
+169
+00:10:25,362 --> 00:10:27,612
+Ini dia/
+Baiklah.
+
+170
+00:11:02,842 --> 00:11:04,139
+Hei, kawan.
+
+171
+00:11:05,955 --> 00:11:08,374
+Ada yang ingin kau
+katakan tentang hal ini?
+
+172
+00:11:09,389 --> 00:11:12,384
+Bilang apa lagi? Tampaknya kau
+bisa mengendalikan semuanya.
+
+173
+00:11:12,922 --> 00:11:14,602
+Ya. Baiklah.
+
+174
+00:11:18,012 --> 00:11:19,832
+Ini bukan operasiku.
+
+175
+00:11:31,042 --> 00:11:33,070
+Aku pernah bilang padamu.
+
+176
+00:11:33,718 --> 00:11:35,846
+Kau adalah kunci dari segalanya.
+
+177
+00:11:36,525 --> 00:11:39,431
+Kau satu-satunya kekuatan alam
+yang berperan di sini.
+
+178
+00:11:50,815 --> 00:11:51,905
+<i>Ada sebuah pepatah.</i>
+
+179
+00:11:54,107 --> 00:11:55,365
+<i>Dorongan iblis terkuat,...</i>
+
+180
+00:11:55,365 --> 00:11:57,411
+<i>...adalah saat kita melihat
+ke arah yang lain.</i>
+
+181
+00:11:57,495 --> 00:12:00,505
+<i>Seperti program yang berjalan
+di latar belakang diam-diam,...</i>
+
+182
+00:12:00,665 --> 00:12:03,096
+<i>...selagi kita sibuk
+melakukan aktivitas lainnya.</i>
+
+183
+00:12:04,385 --> 00:12:06,055
+<i>Daemon<font color="#e90707">(*5)</font>, mereka menyebutnya.</i>
+
+184
+00:12:06,375 --> 00:12:09,305
+<i>Mereka melakukan tindakan
+tanpa interaksi pengguna.</i>
+
+185
+00:12:09,545 --> 00:12:12,345
+<i>Pemantauan, pencatatan,
+pemberitahuan.</i>
+
+186
+00:12:14,005 --> 00:12:15,535
+<i>Dorongan hati,...</i>
+
+187
+00:12:15,535 --> 00:12:16,845
+<i>...kenangan direpresi,...</i>
+
+188
+00:12:16,845 --> 00:12:18,565
+<i>...kebiasaan bawah sadar.</i>
+
+189
+00:12:18,855 --> 00:12:21,755
+<i>Itu semua selalu ada,
+selalu aktif.</i>
+
+190
+00:12:22,440 --> 00:12:23,855
+<i>Kita bisa berusaha
+untuk jadi benar,...</i>
+
+191
+00:12:23,855 --> 00:12:25,730
+<i>...Kita bisa berusaha
+untuk jadi baik,...</i>
+
+192
+00:12:25,735 --> 00:12:27,585
+<i>...kita bisa berusaha
+untuk buat perbedaan,...</i>
+
+193
+00:12:27,585 --> 00:12:29,477
+<i>...tapi itu semua percuma.</i>
+
+194
+00:12:29,645 --> 00:12:31,778
+<i>Karena niat, tak ada kaitannya.</i>
+
+195
+00:12:31,825 --> 00:12:34,891
+<i>Niat tidak mendorong kita,
+Daemon-lah yang melakukannya.</i>
+
+196
+00:12:34,995 --> 00:12:38,704
+<i>Dan aku? Aku punya daemon lebih
+banyak dari kebanyakan orang.</i>
+
+197
+00:12:41,513 --> 00:12:44,556
+Aku hanya perlu istirahat sebentar.
+Aku akan baik-baik saja.
+
+198
+00:12:44,556 --> 00:12:46,009
+Omong kosong,
+beberapa jam lagi,...
+
+199
+00:12:46,009 --> 00:12:48,595
+...kau akan berharap bisa terus
+seperti kondisimu sekarang.
+
+200
+00:12:48,616 --> 00:12:50,416
+Tunggu hingga
+kejang-kejangnya mulai.
+
+201
+00:12:50,416 --> 00:12:53,676
+Nyeri di seluruh tubuh,
+keluar banyak keringat, lalu..
+
+202
+00:12:53,676 --> 00:12:55,706
+<i>..reaksi berlebihan
+pada cahaya dan suara.</i>
+
+203
+00:12:55,706 --> 00:12:57,436
+<i>Setelah itu,
+ketakutan luar biasa...</i>
+
+204
+00:12:57,446 --> 00:12:59,706
+<i>...diikuti oleh
+depresi terdalam.</i>
+
+205
+00:12:59,706 --> 00:13:01,746
+<i>Gejala itu mungkin akan
+berlangsung dua minggu,...</i>
+
+206
+00:13:01,746 --> 00:13:04,378
+<i>...dengan asumsi aku mampu
+bertahan selama itu.</i>
+
+207
+00:13:04,988 --> 00:13:07,009
+<i>Ya, aku tahu apa
+yang bakal terjadi.</i>
+
+208
+00:13:07,009 --> 00:13:08,313
+Romero mungkin ada benarnya.
+
+209
+00:13:08,313 --> 00:13:11,047
+Kau tak baik untuk lakukan
+apapun hingga kau lewati ini.
+
+210
+00:13:13,659 --> 00:13:16,609
+Sakit sekali.
+
+211
+00:13:18,689 --> 00:13:19,689
+<i>Jangan marah padaku.</i>
+
+212
+00:13:19,689 --> 00:13:23,323
+<i>Aku tahu aku berbuat kesalahan,
+tapi aku akan mengubah dunia.</i>
+
+213
+00:13:23,999 --> 00:13:26,342
+<i>Aku akan mengubah dunia.</i>
+
+214
+00:13:51,379 --> 00:13:52,479
+Sial.
+
+215
+00:13:54,599 --> 00:13:58,509
+Itulah yang kuinginkan
+saat bangun pagi.
+
+216
+00:13:59,089 --> 00:14:01,699
+Bukan kopi atau sarapan
+di tempat tidur.
+
+217
+00:14:02,499 --> 00:14:04,129
+Hal pertama yang bisa
+kulihat setiap hari...
+
+218
+00:14:04,129 --> 00:14:05,709
+...adalah bokong indahmu.
+
+219
+00:14:05,709 --> 00:14:08,593
+Aku akan jadi pria paling
+bahagia di kota ini.
+
+220
+00:14:09,699 --> 00:14:11,358
+Kau mau pergi, sayang? / Ya.
+
+221
+00:14:11,358 --> 00:14:13,569
+Aku mau sarapan bersama ayahku.
+
+222
+00:14:13,569 --> 00:14:14,689
+Apa? Tidak, sayang.
+
+223
+00:14:14,820 --> 00:14:16,509
+Aku yang akan
+mengajakmu sarapan.
+
+224
+00:14:17,059 --> 00:14:19,592
+Aku tahu keadaannya..
+
+225
+00:14:19,617 --> 00:14:22,489
+Bahwa sedang ada masalah
+di antara kita, tapi aku...
+
+226
+00:14:22,489 --> 00:14:25,119
+...takkan begitu saja
+memaafkan diriku.
+
+227
+00:14:25,590 --> 00:14:27,769
+Kau akan kuajak makan malam,
+minum anggur...
+
+228
+00:14:27,769 --> 00:14:30,619
+...hingga aku merasa
+kesalahanku sudah kutebus.
+
+229
+00:14:31,763 --> 00:14:33,700
+Kita bisa lakukan
+sesuatu malam ini.
+
+230
+00:14:34,049 --> 00:14:35,174
+Bagus.
+
+231
+00:14:35,779 --> 00:14:37,569
+Baiklah/
+Tidak.
+
+232
+00:14:40,909 --> 00:14:42,379
+Hei.
+
+233
+00:14:43,159 --> 00:14:45,489
+Apa Elliot ada? Aku sudah
+coba mengirim SMS untuknya.
+
+234
+00:14:45,489 --> 00:14:47,169
+Dia tak membalasnya.
+
+235
+00:14:47,169 --> 00:14:48,369
+Ya, dia pergi seharian ini,...
+
+236
+00:14:48,369 --> 00:14:51,030
+...itulah sebabnya Flipper
+dititipkan padaku.
+
+237
+00:14:52,169 --> 00:14:53,209
+Ke mana dia?
+
+238
+00:14:53,269 --> 00:14:55,829
+Aku tak tahu. Aku tak
+tanyakan rinciannya,...
+
+239
+00:14:55,829 --> 00:14:58,566
+...dia hanya bilang padaku
+apa yang dia inginkan.
+
+240
+00:14:59,669 --> 00:15:01,928
+Dan akan kusampaikan
+bahwa kau datang.
+
+241
+00:15:06,619 --> 00:15:08,654
+Kau mau jalan-jalan
+bersama kami?
+
+242
+00:15:10,362 --> 00:15:13,620
+Flipper senang jika ada
+yang menontonnya buang air.
+
+243
+00:15:16,589 --> 00:15:20,879
+Tentu, ya. Aku juga harus kembali
+ke stasiun kereta bawah tanah.
+
+244
+00:15:21,259 --> 00:15:22,999
+Kami tak merencanakan rute kami.
+
+245
+00:15:23,009 --> 00:15:26,179
+Kami hanya berjalan dan mengikuti
+ke mana waktu menuntun kami.
+
+246
+00:15:27,119 --> 00:15:27,946
+Ayo.
+
+247
+00:15:28,619 --> 00:15:31,109
+Ayo, sebelum dia buang air.
+
+248
+00:15:36,349 --> 00:15:38,359
+<i>Mungkin ini semua disengaja.</i>
+
+249
+00:15:38,700 --> 00:15:40,807
+<i>Alam bawah sadarku,
+bekerja di latar belakang,...</i>
+
+250
+00:15:40,807 --> 00:15:44,255
+<i>...membuatku ragu, apa yang
+kupunya agar orang lain percaya.</i>
+
+251
+00:15:44,389 --> 00:15:48,019
+<i>Mengubahku jadi perwujudan fisik
+dari ketakutanku dengan menjadi..</i>
+
+252
+00:15:48,019 --> 00:15:51,099
+Tidak berguna / Beri dia waktu
+semalam untuk pemulihannya, oke?
+
+253
+00:15:51,099 --> 00:15:53,409
+Kita masih punya esok hari/
+Ini bisa berlangsung seminggu.
+
+254
+00:15:53,419 --> 00:15:55,659
+Dan aku tak mau buang-buang
+waktu untuk jadi perawat.
+
+255
+00:15:55,659 --> 00:15:58,959
+Kita harus pulang, berkumpul kembali,
+mulai merancang rencana B.
+
+256
+00:16:00,439 --> 00:16:02,019
+<i>Kelinci masuk
+ke sistem administrasi.</i>
+
+257
+00:16:02,019 --> 00:16:04,219
+<i>Kirimkan vaksinasi flu/
+Kelinci, vaksinasi flu..</i>
+
+258
+00:16:04,219 --> 00:16:06,819
+<i>Siapapun, bicara padaku/
+Kelinci akan bereplikasi...</i>
+
+259
+00:16:06,819 --> 00:16:10,159
+<i>...hingga file kelebihan beban,
+kemudian menyebar seperti kanker.</i>
+
+260
+00:16:10,159 --> 00:16:11,049
+<i>Kanker?</i>
+
+261
+00:16:11,049 --> 00:16:12,408
+Hacker Hollywood omong kosong.
+
+262
+00:16:12,408 --> 00:16:14,352
+Aku sudah menggeluti
+pekerjaan ini 27 tahun.
+
+263
+00:16:14,352 --> 00:16:17,389
+Tak pernah sekalipun kutemukan
+animasi virus bernyanyi.
+
+264
+00:16:17,389 --> 00:16:20,609
+Aku belum pernah merasakan simulasi
+struktur direktori Tron City.
+
+265
+00:16:20,609 --> 00:16:23,898
+Aku yakin beberapa penulis naskah
+sedang berusaha membuat acara TV...
+
+266
+00:16:23,898 --> 00:16:27,829
+...yang akan membuat budaya hacker
+disalahartikan oleh generasi sekarang.
+
+267
+00:17:02,123 --> 00:17:04,208
+Kalau mau tinggal minta, klepto.
+
+268
+00:17:06,403 --> 00:17:08,142
+Aku sudah memperbarui FTP-nya.
+
+269
+00:17:08,248 --> 00:17:10,162
+Semua filenya sudah siap.
+Aku sudah buat..
+
+270
+00:17:10,162 --> 00:17:11,877
+Ada kabar dari lapangan?
+
+271
+00:17:13,423 --> 00:17:15,313
+Astaga, ini sudah sehari penuh.
+
+272
+00:17:15,313 --> 00:17:17,780
+Ke mana saja mereka?
+
+273
+00:17:18,753 --> 00:17:20,267
+Punya Advil?
+
+274
+00:17:24,534 --> 00:17:26,304
+Kurasa kau tak
+hubungi temanmu itu.
+
+275
+00:17:26,613 --> 00:17:27,753
+Memang tidak.
+
+276
+00:17:28,293 --> 00:17:30,993
+Mungkin rencana ini
+agak terlalu berambisi.
+
+277
+00:17:31,761 --> 00:17:34,836
+Akan kita tunggu hingga mereka
+kembali, lalu mengevaluasi ulang.
+
+278
+00:17:34,836 --> 00:17:37,045
+Duduk tak berdaya di sini
+atas kegagalan kita?
+
+279
+00:17:37,045 --> 00:17:38,414
+Bukan karakterku.
+
+280
+00:17:38,443 --> 00:17:39,959
+Meski mereka berhasil menyusup
+ke Steel Mountain,...
+
+281
+00:17:39,959 --> 00:17:42,640
+...kita juga harus menyerang pusat
+data di Tiongkok secara bersamaan.
+
+282
+00:17:42,640 --> 00:17:44,022
+Jika Dark Army
+tak melakukannya,...
+
+283
+00:17:44,022 --> 00:17:46,151
+...maka tak banyak yang
+bisa kita perbuat.
+
+284
+00:17:48,853 --> 00:17:50,973
+Astaga, sial!
+
+285
+00:17:51,343 --> 00:17:53,573
+Aku terlalu mabuk,
+aku lupa ini hari Minggu.
+
+286
+00:17:53,573 --> 00:17:55,367
+Aku tahu temanku itu
+ada di mana.
+
+287
+00:17:55,553 --> 00:17:56,778
+Apakah itu langkah bijak?
+
+288
+00:17:56,833 --> 00:17:59,303
+Mereka dikenal tidak pengertian.
+
+289
+00:17:59,903 --> 00:18:02,718
+Kurasa jika dia ingin../
+Bagaimana dengan keinginanku?
+
+290
+00:18:05,743 --> 00:18:08,633
+Aku ikut denganmu/
+Tidak, terima kasih.
+
+291
+00:18:08,983 --> 00:18:12,205
+Kau tunggu di sini, tunggu mereka
+untuk mengakses FTP-nya.
+
+292
+00:18:19,103 --> 00:18:20,429
+Hei, Trenton.
+
+293
+00:18:38,323 --> 00:18:39,410
+Ini.
+
+294
+00:18:42,373 --> 00:18:44,862
+Apa ini? / Ambil saja,
+itu punyaku yang terakhir.
+
+295
+00:18:47,133 --> 00:18:49,863
+Ini ekstasi?/
+Bukan, itu kemurnian.
+
+296
+00:18:50,793 --> 00:18:53,934
+Itu bisa membantumu melupakan
+semua permasalahanmu.
+
+297
+00:18:54,883 --> 00:18:58,533
+Maaf, bukan bermaksud kasar.
+Aku tak mengonsumsi narkoba.
+
+298
+00:18:59,363 --> 00:19:00,773
+Aku memang menghisap ganja.
+
+299
+00:19:00,773 --> 00:19:03,113
+Maaf, tapi tak bisa dikembalikan.
+
+300
+00:19:03,622 --> 00:19:06,479
+Lagipula, bukannya kau ingin
+mengatasi permasalahanmu?
+
+301
+00:19:08,353 --> 00:19:10,633
+Bagiku, terkadang saat
+aku mengalami sesuatu...
+
+302
+00:19:10,633 --> 00:19:12,813
+...aku cuma harus..
+entahlah..
+
+303
+00:19:13,423 --> 00:19:15,193
+Melupakannya sejenak.
+
+304
+00:19:55,383 --> 00:19:58,603
+Kau serius ingin
+minum soda sekarang?
+
+305
+00:19:59,053 --> 00:20:01,984
+Jika kau tak kenakan selendangku,
+sudah kuhajar kau.
+
+306
+00:20:05,773 --> 00:20:07,630
+Kurasa kita harus pergi.
+
+307
+00:20:08,213 --> 00:20:10,873
+Percayalah, dia ke sini
+setiap hari Minggu, oke?
+
+308
+00:20:11,534 --> 00:20:13,014
+Dia pasti datang.
+
+309
+00:20:19,803 --> 00:20:21,763
+Astaga, Romero.
+Apa yang harus kita lakukan?
+
+310
+00:20:21,773 --> 00:20:23,333
+Kita masukkan dia
+ke rumah sakit,...
+
+311
+00:20:23,608 --> 00:20:26,933
+...kita bisa punya pilihan lain.
+Hanya itulah pilihan kita.
+
+312
+00:20:26,933 --> 00:20:28,403
+Tidak. Jangan rumah sakit.
+
+313
+00:20:28,403 --> 00:20:30,163
+Kalau begitu kita berpisah.
+Sialan.
+
+314
+00:20:30,163 --> 00:20:31,943
+Kau sendiri yang
+selalu bilang,...
+
+315
+00:20:31,943 --> 00:20:33,933
+..."selalu ada korban
+dalam setiap revolusi."
+
+316
+00:20:33,933 --> 00:20:35,876
+"Yang terpenting
+adalah hasil akhir".
+
+317
+00:20:35,876 --> 00:20:37,623
+Kita tak punya waktu untuk
+mengangkut bobot mati.
+
+318
+00:20:37,623 --> 00:20:40,217
+Baiklah!
+Kalau mau pergi, pergilah!
+
+319
+00:20:42,713 --> 00:20:44,600
+Lakukan saja sesukamu.
+
+320
+00:21:01,283 --> 00:21:02,592
+Aku butuh satu dosis.
+
+321
+00:21:02,863 --> 00:21:04,300
+Kondisiku akan membaik.
+
+322
+00:21:04,371 --> 00:21:05,744
+Hanya untuk mengatasi hal ini.
+
+323
+00:21:05,744 --> 00:21:07,839
+Aku tak bisa membiarkanmu
+melakukannya.
+
+324
+00:21:09,483 --> 00:21:10,799
+Satu dosis saja.
+
+325
+00:21:11,203 --> 00:21:13,243
+Hanya agar aku bisa
+melanjutkan tugas ini.
+
+326
+00:21:14,365 --> 00:21:18,026
+Kita tak punya waktu.
+Kita harus melakukannya sekarang.
+
+327
+00:21:20,483 --> 00:21:22,128
+Satu dosis saja.
+
+328
+00:21:32,155 --> 00:21:33,285
+Keluar.
+
+329
+00:21:35,201 --> 00:21:36,584
+Ayo.
+
+330
+00:21:40,774 --> 00:21:41,954
+Permisi, kawan.
+
+331
+00:21:42,312 --> 00:21:43,909
+Kalian cari sesuatu?
+
+332
+00:21:44,464 --> 00:21:46,630
+Dia sangat butuh pertolongan.
+
+333
+00:21:47,564 --> 00:21:50,044
+Baiklah, dia boleh masuk.
+Tapi hanya dia.
+
+334
+00:21:50,074 --> 00:21:52,404
+Tidak mungkin.
+Aku harus ikut.
+
+335
+00:21:52,694 --> 00:21:56,547
+Asalkan kau ikut serta.
+Jika tidak, dia harus masuk sendiri.
+
+336
+00:22:00,774 --> 00:22:02,054
+Ambil ini.
+
+337
+00:22:02,634 --> 00:22:03,794
+$30.
+
+338
+00:22:04,314 --> 00:22:05,939
+$30.
+
+339
+00:22:08,164 --> 00:22:10,633
+Pria di dalam akan mengurusmu.
+
+340
+00:22:11,364 --> 00:22:13,519
+Asalkan dia tak membunuhmu.
+
+341
+00:22:16,154 --> 00:22:18,994
+Dengar, begitu kau selesai,...
+
+342
+00:22:19,671 --> 00:22:21,006
+...kau langsung pergi.
+
+343
+00:22:21,094 --> 00:22:23,974
+Jangan temui siapa pun.
+Jangan bicara pada siapa pun.
+
+344
+00:22:24,364 --> 00:22:26,871
+Selesaikan urusanmu,
+setelah itu keluar.
+
+345
+00:22:28,374 --> 00:22:30,727
+Mengangguklah jika kau mengerti.
+
+346
+00:23:01,181 --> 00:23:02,521
+Kau mau?
+
+347
+00:23:06,804 --> 00:23:08,158
+Mata besar.
+
+348
+00:23:11,484 --> 00:23:14,324
+Tidak apa-apa, kawan.
+Silakan.
+
+349
+00:23:14,324 --> 00:23:15,404
+Aku hanya..
+
+350
+00:23:15,484 --> 00:23:17,704
+Aku butuh morfin. Pil.
+
+351
+00:23:17,704 --> 00:23:18,995
+Tidak, kawan.
+
+352
+00:23:19,414 --> 00:23:21,351
+Hanya ini yang kami
+punya di sini.
+
+353
+00:23:21,724 --> 00:23:23,238
+Ini lebih nikmat.
+
+354
+00:23:24,584 --> 00:23:26,057
+Percayalah.
+
+355
+00:23:30,004 --> 00:23:31,090
+Silakan.
+
+356
+00:23:31,364 --> 00:23:33,474
+Itu dia.
+
+357
+00:23:34,414 --> 00:23:35,688
+Biar kubantu.
+
+358
+00:23:37,594 --> 00:23:40,424
+Tidak apa-apa.
+Biar kubantu.
+
+359
+00:23:47,624 --> 00:23:49,413
+<i>Apakah aku telah
+tenggelam begitu dalam?</i>
+
+360
+00:23:49,454 --> 00:23:51,362
+<i>Bagaimana menurutmu?</i>
+
+361
+00:23:51,434 --> 00:23:54,024
+<i>Apakah ini musim semi?
+Apakah ini tahun pemilu?</i>
+
+362
+00:23:54,174 --> 00:23:56,060
+<i>Haruskah aku berhibernasi?</i>
+
+363
+00:23:56,294 --> 00:23:59,314
+<i>Pernahkah kita bertemu?
+Hanya pada uanglah kita percaya.</i>
+
+364
+00:23:59,714 --> 00:24:03,144
+<i>Tidak, aku yang menciptakan..
+Hentikan.</i>
+
+365
+00:24:03,604 --> 00:24:06,664
+<i>Aku tak bisa mengendalikan pikiran.
+Aku butuh ini.</i>
+
+366
+00:24:07,094 --> 00:24:09,859
+<i>Aku tahu, aku sudah janji untuk
+garis terakhirku, tapi..</i>
+
+367
+00:24:16,424 --> 00:24:17,781
+Iya, begitu.
+
+368
+00:24:23,054 --> 00:24:24,735
+Dasar serakah!
+
+369
+00:24:59,953 --> 00:25:01,484
+<i>Saudara-saudara sekalian,...</i>
+
+370
+00:25:01,484 --> 00:25:04,180
+<i>...kini saatnya untuk
+membuka mata kalian.</i>
+
+371
+00:25:04,284 --> 00:25:06,314
+<i>Jika kalian belum terbangun
+dari kenyataan...</i>
+
+372
+00:25:06,314 --> 00:25:09,324
+<i>...pengambilan keuntungan serta
+perbudakan yang telah kami ingatkan,...</i>
+
+373
+00:25:09,324 --> 00:25:12,384
+<i>...kuharap kalian sadar,
+bahwa waktu kalian akan segera habis.</i>
+
+374
+00:25:12,454 --> 00:25:15,694
+<i>Pemerintah dunia dan
+para master perusahaan mereka,...</i>
+
+375
+00:25:15,694 --> 00:25:17,424
+<i>...tak ingin kami bicara.</i>
+
+376
+00:25:17,424 --> 00:25:19,824
+<i>Kenapa? Karena kami
+mengungkap kebenaran.</i>
+
+377
+00:25:19,824 --> 00:25:22,794
+<i>Kami bongkar identitas penjahat.
+Kami mengusir setan.</i>
+
+378
+00:25:22,794 --> 00:25:25,414
+<i>Warga dunia,
+kami di sini untuk membantu.</i>
+
+379
+00:25:25,414 --> 00:25:28,224
+<i>Jika kalian ingin bangun
+dari tidur kalian,...</i>
+
+380
+00:25:28,224 --> 00:25:31,344
+<i>...untuk mengembalikan ingatan
+yang hilang, rusak, atau dicuri,...</i>
+
+381
+00:25:31,344 --> 00:25:32,744
+<i>...kami di sini untuk kalian.</i>
+
+382
+00:25:32,744 --> 00:25:35,664
+<i>Kami mendukung kalian.
+Kami adalah fsociety.</i>
+
+383
+00:26:05,686 --> 00:26:07,228
+<i>Kunci apa ini?</i>
+
+384
+00:26:10,424 --> 00:26:12,250
+<i>Ini jadi milikmu sekarang.</i>
+
+385
+00:26:12,924 --> 00:26:14,434
+<i>Dibuat di Timur Tengah.</i>
+
+386
+00:26:14,964 --> 00:26:16,704
+<i>Dibuat hanya untuk kepalamu.</i>
+
+387
+00:26:22,004 --> 00:26:25,144
+<i>Kini, temukan monstermu,
+lalu putar kuncinya.</i>
+
+388
+00:26:25,664 --> 00:26:26,780
+<i>Namun pertama-tama...</i>
+
+389
+00:26:26,780 --> 00:26:30,084
+<i>...sepatah kata dari
+tuan perusahaan kami!</i>
+
+390
+00:26:31,504 --> 00:26:34,104
+<i>Jika Anda melihat logo kami,
+artinya dapat Anda pastikan...</i>
+
+391
+00:26:34,114 --> 00:26:37,294
+<i>...bahwa Anda membeli makanan,
+pakaian, tempat tinggal,...</i>
+
+392
+00:26:37,294 --> 00:26:39,704
+<i>...transportasi, produk kesehatan,
+elektronik,...</i>
+
+393
+00:26:39,704 --> 00:26:42,604
+<i>...dan keperluan hidup terbaik
+yang bisa dibeli dengan uang.</i>
+
+394
+00:27:30,824 --> 00:27:32,068
+Halo.
+
+395
+00:27:33,154 --> 00:27:34,686
+Halo, teman.
+
+396
+00:27:36,544 --> 00:27:38,166
+Tapi kita bukan teman.
+
+397
+00:27:40,814 --> 00:27:43,850
+Bisakah kau beri tahu,
+apa yang terjadi dengan rumah itu?
+
+398
+00:27:45,984 --> 00:27:49,584
+Pertama, bisakah kau beri tahu,
+monster apa yang ada pada dirimu?
+
+399
+00:27:55,684 --> 00:27:57,538
+Sepertinya kau menjatuhkan ini.
+
+400
+00:28:27,784 --> 00:28:29,384
+Jangan malu-malu.
+
+401
+00:28:30,744 --> 00:28:32,809
+Kau bisa mendekat.
+
+402
+00:28:39,334 --> 00:28:41,475
+Membingungkan, aku tahu.
+
+403
+00:28:41,804 --> 00:28:44,734
+Ikan peliharaanmu
+mengajakmu bicara.
+
+404
+00:28:45,194 --> 00:28:47,188
+Tapi waktu adalah uang, Elliot.
+
+405
+00:28:47,188 --> 00:28:48,832
+Kau butuh sesuatu?
+
+406
+00:28:50,154 --> 00:28:52,454
+Airmu perlu diganti?
+
+407
+00:28:52,514 --> 00:28:56,304
+Saat kita tinggal di akuarium,
+tak ada yang namanya perubahan.
+
+408
+00:28:56,314 --> 00:28:58,604
+Seluruh hidupku sudah
+kuhabiskan dalam benda ini.
+
+409
+00:28:58,604 --> 00:29:01,434
+Seluruh duniaku ada
+di meja kecilmu.
+
+410
+00:29:01,899 --> 00:29:04,859
+Kulihat sekeliling,
+semuanya sama, setiap hari.
+
+411
+00:29:05,049 --> 00:29:06,939
+Penerangan, perabotan.
+
+412
+00:29:06,939 --> 00:29:09,709
+Bahkan suara, selalu sama.
+
+413
+00:29:09,789 --> 00:29:11,242
+Hidupku akan terus berulang,...
+
+414
+00:29:11,242 --> 00:29:13,827
+...dan takkan berhenti
+kecuali jika aku mati.
+
+415
+00:29:14,349 --> 00:29:17,309
+Aku lelah dengan dunia ini.
+
+416
+00:29:17,979 --> 00:29:19,969
+Apa yang bisa kulakukan?
+Aku ingin membantu.
+
+417
+00:29:19,969 --> 00:29:21,939
+Kurasa sudah cukup jelas.
+
+418
+00:29:21,939 --> 00:29:23,939
+Hanya ada satu hal yang
+bisa kau lakukan...
+
+419
+00:29:23,939 --> 00:29:26,003
+...untuk saudaramu
+dalam akuarium ini.
+
+420
+00:29:26,619 --> 00:29:27,901
+Apa itu?
+
+421
+00:29:28,029 --> 00:29:30,303
+Pindahkan dia ke jendela!
+
+422
+00:29:46,639 --> 00:29:48,915
+Angela, ia temanku.
+
+423
+00:29:49,999 --> 00:29:51,277
+Ya.
+
+424
+00:29:51,839 --> 00:29:53,492
+Dan ia lezat.
+
+425
+00:29:57,071 --> 00:29:58,455
+Ini.
+
+426
+00:30:07,145 --> 00:30:09,645
+Makan ini.
+Buka mulutmu.
+
+427
+00:30:21,805 --> 00:30:24,226
+Ini panas, hati-hati
+saat memakannya.
+
+428
+00:30:24,585 --> 00:30:27,257
+Pai raspberry ternama.
+Silakan dinikmati.
+
+429
+00:30:46,303 --> 00:30:47,520
+Ya.
+
+430
+00:30:48,335 --> 00:30:49,465
+Ya!
+
+431
+00:30:49,665 --> 00:30:51,989
+Ya, Elliot, aku bersedia.
+
+432
+00:30:54,445 --> 00:30:56,325
+Elliot, aku bersedia!
+
+433
+00:30:56,545 --> 00:30:58,121
+Aku bersedia!
+
+434
+00:31:48,495 --> 00:31:50,355
+Orang-orang di dalam sana,...
+
+435
+00:31:53,315 --> 00:31:56,765
+...sudah kukatakan pada mereka,
+apa yang ingin mereka dengar.
+
+436
+00:31:59,415 --> 00:32:01,795
+Kau takkan melakukannya, 'kan?
+
+437
+00:32:03,705 --> 00:32:05,539
+Mengubah dunia.
+
+438
+00:32:06,055 --> 00:32:09,472
+Sadarlah. Kau baru lahir
+sebulan yang lalu.
+
+439
+00:32:11,895 --> 00:32:13,005
+Kau ketakutan.
+
+440
+00:32:15,375 --> 00:32:17,529
+Takut akan monster dalam dirimu.
+
+441
+00:32:18,355 --> 00:32:20,303
+Apakah kau tahu apa itu?
+
+442
+00:32:25,161 --> 00:32:26,830
+Kuncinya tidak sesuai.
+
+443
+00:32:33,595 --> 00:32:35,200
+Kenapa begitu?
+
+444
+00:32:36,454 --> 00:32:38,325
+Bukankah sudah jelas?
+
+445
+00:32:40,305 --> 00:32:42,056
+Kau bukanlah Elliot.
+
+446
+00:32:43,545 --> 00:32:44,982
+Kau adalah..
+
+447
+00:32:48,558 --> 00:32:49,786
+Halo?
+
+448
+00:32:52,105 --> 00:32:53,546
+Halo?
+
+449
+00:33:14,055 --> 00:33:15,692
+<i>Apakah aku masih sendiri?</i>
+
+450
+00:33:15,945 --> 00:33:18,502
+<i>Inikah wajah dari temanku
+satu-satunya itu?</i>
+
+451
+00:33:18,703 --> 00:33:20,902
+<i>Kaukah monster dalam diriku?</i>
+
+452
+00:33:23,396 --> 00:33:26,186
+<i>Aku di sini.
+Kau sendirian.</i>
+
+453
+00:33:40,750 --> 00:33:42,139
+Mereka semua pergi.
+
+454
+00:33:44,096 --> 00:33:45,630
+Mereka semua pergi.
+
+455
+00:33:53,355 --> 00:33:54,939
+Aku sendirian.
+
+456
+00:33:57,955 --> 00:33:59,567
+Aku sendirian.
+
+457
+00:34:01,275 --> 00:34:02,719
+Aku sendirian.
+
+458
+00:34:04,479 --> 00:34:06,148
+Kau tidak sendirian.
+
+459
+00:34:12,745 --> 00:34:14,941
+Aku takkan pergi
+kemana pun, Nak.
+
+460
+00:34:15,932 --> 00:34:18,011
+Kita akan selesaikan
+ini bersama.
+
+461
+00:34:30,625 --> 00:34:33,765
+Sebaiknya kau berjalan saja.
+Balet tak sesuai dengan kemampuanmu.
+
+462
+00:34:33,765 --> 00:34:36,135
+Sialan kau, anak muda.
+
+463
+00:34:36,135 --> 00:34:38,355
+Aku ini bisa menari dengan baik.
+
+464
+00:34:38,355 --> 00:34:40,855
+Saat aku sedang tak
+di depan komputer,...
+
+465
+00:34:40,865 --> 00:34:43,445
+...aku melatih
+gerakan seperti ini!
+
+466
+00:34:44,762 --> 00:34:46,220
+Ya ampun.
+
+467
+00:34:47,165 --> 00:34:48,648
+Terima kasih.
+
+468
+00:35:00,595 --> 00:35:02,797
+Aku turut prihatin
+dia tak jadi datang.
+
+469
+00:35:07,745 --> 00:35:09,424
+Ayo kita pergi saja.
+
+470
+00:35:09,635 --> 00:35:12,178
+Aku ancaman bagi masyarakat!
+
+471
+00:35:17,545 --> 00:35:18,822
+Kenapa?
+
+472
+00:35:19,315 --> 00:35:21,585
+Tunggu, mau ke mana kau?/
+Itu dia.
+
+473
+00:35:58,815 --> 00:36:00,817
+Ponsel. Sekarang!
+
+474
+00:36:01,515 --> 00:36:02,890
+Berikan.
+
+475
+00:36:28,285 --> 00:36:30,139
+Kenapa aku belum pulang?
+
+476
+00:36:31,755 --> 00:36:34,845
+Aku harus kerja 4 jam lagi.
+
+477
+00:36:36,235 --> 00:36:39,235
+Banyak yang akan kurindukan
+dari profesi ini.
+
+478
+00:36:40,365 --> 00:36:42,969
+Kau akan bekerja
+apa lagi sekarang?
+
+479
+00:36:43,425 --> 00:36:45,765
+Aku bisa jadi pelayan seksi.
+
+480
+00:36:46,015 --> 00:36:48,005
+Aku.. terima kasih.
+
+481
+00:36:48,205 --> 00:36:50,022
+Syukurlah kau menyukainya.
+
+482
+00:36:51,038 --> 00:36:53,343
+Tapi aku senang bisa menikmati
+untuk yang terakhir kalinya...
+
+483
+00:36:53,343 --> 00:36:55,183
+...sebelum berhenti
+dari pekerjaan ini.
+
+484
+00:36:56,255 --> 00:36:57,746
+Kau tidak khawatir?
+
+485
+00:36:57,995 --> 00:36:59,746
+Mengkhawatirkan apa?
+
+486
+00:37:00,295 --> 00:37:01,185
+Entahlah.
+
+487
+00:37:01,215 --> 00:37:04,215
+Aku selalu khawatir sebelum
+memulai pekerjaan baru.
+
+488
+00:37:04,875 --> 00:37:07,555
+Tidak. Tak ada yang
+kukhawatirkan.
+
+489
+00:37:08,381 --> 00:37:09,810
+Khawatir hanya
+membuang-buang waktu.
+
+490
+00:37:09,810 --> 00:37:12,774
+Jika tak berhasil dengan suatu pekerjaan,
+aku bisa cari pekerjaan lain.
+
+491
+00:37:12,785 --> 00:37:14,286
+Itu saja.
+
+492
+00:37:15,965 --> 00:37:17,835
+Kau sangat khawatir, ya?
+
+493
+00:37:21,885 --> 00:37:22,958
+Ya.
+
+494
+00:37:49,165 --> 00:37:50,706
+Lihatlah ke cermin.
+
+495
+00:37:55,765 --> 00:37:57,723
+Lihat wanita tangguh itu?
+
+496
+00:37:59,375 --> 00:38:03,065
+Hanya dialah orang yang
+perlu kau khawatirkan.
+
+497
+00:38:34,025 --> 00:38:36,660
+Kau tahu, betapa
+sulitnya menemukanmu?
+
+498
+00:38:40,445 --> 00:38:41,591
+Kemari.
+
+499
+00:38:41,875 --> 00:38:44,335
+Kau harus tenang.
+
+500
+00:38:44,915 --> 00:38:46,835
+Pergilah ke neraka, sialan!
+
+501
+00:38:48,275 --> 00:38:49,478
+Ini dia.
+
+502
+00:38:50,415 --> 00:38:53,375
+Cahaya mentari yang
+menerangi kegelapanku.
+
+503
+00:38:53,415 --> 00:38:54,715
+Puitis sekali.
+
+504
+00:38:54,875 --> 00:38:56,834
+Tapi bukan permintaan maaf.
+
+505
+00:38:57,225 --> 00:38:59,015
+Aku tak perlu minta
+maaf untuk apa pun.
+
+506
+00:38:59,015 --> 00:39:01,075
+Jadi ini karena aku
+mencampakkanmu?
+
+507
+00:39:01,865 --> 00:39:04,375
+Kau benar-benar ingin
+membuatku kesal?
+
+508
+00:39:04,400 --> 00:39:07,315
+Maaf, aku ingin habiskan hidupku denganmu.
+Betapa jahatnya diriku.
+
+509
+00:39:07,315 --> 00:39:09,815
+Semuanya sudah terjadi, Cisco.
+
+510
+00:39:10,155 --> 00:39:13,025
+Kita harus pergi besok.
+Hanya ini kesempatan kita.
+
+511
+00:39:13,025 --> 00:39:15,121
+Berarti kau takkan punya
+satu pun kesempatan.
+
+512
+00:39:15,345 --> 00:39:17,545
+Aku serius, Darlene.
+
+513
+00:39:17,615 --> 00:39:19,245
+Orang-orang ini tidak main-main.
+
+514
+00:39:19,285 --> 00:39:20,435
+Apapun yang ingin
+kau lakukan,...
+
+515
+00:39:20,435 --> 00:39:22,419
+...membebaskan dunia,
+memerdekakan rakyat,...
+
+516
+00:39:22,419 --> 00:39:23,627
+...orang-orang
+di tempatku bekerja...
+
+517
+00:39:23,627 --> 00:39:26,279
+...mereka tak tertarik
+dengan hal-hal seperti itu.
+
+518
+00:39:27,085 --> 00:39:28,913
+Sekarang, kuingatkan kau,...
+
+519
+00:39:29,625 --> 00:39:31,439
+...untuk terakhir kalinya.
+
+520
+00:39:36,300 --> 00:39:37,070
+Oh, ayolah.
+
+521
+00:39:55,435 --> 00:39:58,785
+Kau tahu betapa
+berartinya ini bagiku.
+
+522
+00:40:00,425 --> 00:40:01,553
+Kumohon..
+
+523
+00:40:02,755 --> 00:40:04,666
+Bicaralah pada mereka.
+
+524
+00:40:11,965 --> 00:40:15,320
+Bibiku, Esther menyembuhkan seluruh
+kebiasaannya dengan ini,...
+
+525
+00:40:15,675 --> 00:40:18,853
+...cairan anti-diare untuk..
+kau tahulah.
+
+526
+00:40:19,435 --> 00:40:21,675
+Lemon dan garam untuk
+elektrolitnya,...
+
+527
+00:40:21,915 --> 00:40:23,805
+...dekongestan untuk pileknya.
+
+528
+00:40:23,805 --> 00:40:27,283
+Ini sudah yang ketiga / Tujuh lagi,
+kau akan pulih kembali.
+
+529
+00:40:34,411 --> 00:40:37,859
+Aku akan keluarkan mobilnya.
+Pastikan dia terus menenggaknya.
+
+530
+00:40:38,955 --> 00:40:40,340
+Terima kasih.
+
+531
+00:40:42,515 --> 00:40:43,696
+Sama-sama.
+
+532
+00:40:44,838 --> 00:40:46,126
+<i>Halo lagi.</i>
+
+533
+00:40:46,695 --> 00:40:48,245
+<i>Sudah lama tidak...</i>
+
+534
+00:40:48,605 --> 00:40:50,451
+<i>...apapun itu yang
+biasa kita lakukan.</i>
+
+535
+00:40:51,198 --> 00:40:53,808
+<i>Aku merindukanmu.
+Kau ke mana saja?</i>
+
+536
+00:40:54,305 --> 00:40:56,693
+<i>Kau yang pergi,
+atau aku yang pergi?</i>
+
+537
+00:41:07,005 --> 00:41:08,651
+<i>Mungkin keduanya.</i>
+
+538
+00:41:08,715 --> 00:41:11,688
+<i>Atau bukan keduanya.
+Tidak penting.</i>
+
+539
+00:41:28,415 --> 00:41:30,979
+<i>Apakah saat-saat penuh harapan itu
+membuatku takut?</i>
+
+540
+00:41:31,015 --> 00:41:34,315
+<i>Tentu saja.
+Daemon, ingat?</i>
+
+541
+00:41:41,205 --> 00:41:44,185
+<i>Ada saatnya, "tindakan tanpa
+interaksi pengguna"...</i>
+
+542
+00:41:44,185 --> 00:41:46,645
+<i>...akan datang dan menyandungku.</i>
+
+543
+00:41:47,815 --> 00:41:51,695
+<i>Roda berputar ini
+akan terus berputar.</i>
+
+544
+00:41:52,519 --> 00:41:54,268
+<i>Hanya sejauh itu yang kutahu.</i>
+
+545
+00:43:56,495 --> 00:43:59,135
+<i>Daemon, mereka tak
+berhenti bekerja.</i>
+
+546
+00:43:59,415 --> 00:44:00,895
+<i>Mereka selalu aktif.</i>
+
+547
+00:44:04,105 --> 00:44:06,688
+<i>Mereka memikat.
+Mereka memanipulasi.</i>
+
+548
+00:44:06,815 --> 00:44:08,952
+<i>Mereka memperbudak kita.</i>
+
+549
+00:44:12,985 --> 00:44:14,525
+<i>Dan meskipun kau bersamaku,...</i>
+
+550
+00:44:15,035 --> 00:44:18,104
+<i>...meskipun aku yang menciptakanmu,
+itu tak ada bedanya.</i>
+
+551
+00:44:18,205 --> 00:44:20,202
+<i>Kita harus menghadapinya
+sendiri-sendiri.</i>
+
+552
+00:44:20,265 --> 00:44:22,157
+<i>Yang terbaik yang bisa
+kita harapkan,...</i>
+
+553
+00:44:22,215 --> 00:44:24,555
+<i>...satu-satunya hikmah
+dari semua ini,...</i>
+
+554
+00:44:24,575 --> 00:44:26,575
+<i>...adalah setelah
+kita melewati ini,...</i>
+
+555
+00:44:26,695 --> 00:44:29,405
+<i>...kita bisa temukan
+wajah-wajah yang tak asing...</i>
+
+556
+00:44:29,445 --> 00:44:31,909
+<i>...tengah menanti di sisi lain.</i>
+
+557
+00:44:31,945 --> 00:44:42,285
+Diterjemahkan oleh:
+<i><font color="#ff1717">Alif Fikri Aulia</font></i>
+
+558
+00:44:42,285 --> 00:45:06,133
+Diterjemahkan oleh:
+<font color="#17b6c8"><i>@aliffikriaulia</i></font>

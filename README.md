@@ -2,6 +2,11 @@
 
 Porting / cara menjalankan **Movie PP Cine** (`Movie PP Cine.apk`, package `com.moviecine.movie_id`) di Linux.
 
+> Klien native Linux tanpa emulator ada di `native/`. Untuk aplikasi streaming
+> dengan progres tonton dan subtitle Indonesia, jalankan
+> `python3 native/moviecine.py serve --port 8765` lalu buka
+> `http://127.0.0.1:8765/`. Lihat `native/README.md`.
+
 ## Status
 
 **Tidak ada port native murni (ELF Linux) yang dibuat dari APK ini.**  

@@ -18,6 +18,10 @@ Working:
   (from the 2026 SDK), serves them through a local HLS proxy, and launches
   `vlc` (non-root), `ffplay`, or `mpv`
 - Episode selection with `play <vod_id> --episode N` (1-based)
+- Streaming web app (`serve`): local browser UI with home/hot list, search,
+  channel browsing, detail + episode list, HLS playback via vendored
+  `hls.js`, watch progress saved per episode, and Indonesian subtitles
+  (SRT converted to WebVTT on request)
 
 Not covered:
 
@@ -33,12 +37,27 @@ Not covered:
 
 - Python 3 with `requests` and `pycryptodome`
 - A player for playback: `vlc`, `mpv`, or `ffplay`
+- A modern browser (Chrome, Chromium, or Firefox) for the streaming web app;
+  `hls.min.js` is already vendored in `native/web/`
 
 ```bash
 pip install requests pycryptodome
 ```
 
 ## Usage
+
+Streaming web app (recommended):
+
+```bash
+python3 moviecine.py serve --port 8765
+# open http://127.0.0.1:8765/ in a browser
+```
+
+The home page loads the hot list and categories. Search for a title (for
+example `Mr. Robot`), open it, and pick an episode. The player resumes from
+the saved position, shows `SUB INDO` when an Indonesian subtitle is available,
+saves progress automatically, and offers the next episode. Progress is kept in
+`~/.config/moviecine-linux/progress.json`.
 
 GUI (Tkinter):
 
@@ -61,6 +80,17 @@ python3 moviecine.py play 1503427517 --no-launch   # print signed URL only
 ```
 
 Config and guest token are stored in `~/.config/moviecine-linux/config.json`.
+Watch progress for the web app is stored in
+`~/.config/moviecine-linux/progress.json`.
+
+## Indonesian subtitles
+
+Mr. Robot Season 1 episodes 1–10 have Indonesian subtitles in
+`native/subtitles/mr-robot-s01/S01E01.srt` … `S01E10.srt`. They come from the
+Subf2m pack "Mr. Robot Season 1 FULL Episode Webdl" (Indonesian, IDFL /
+MULVAcoded, downloaded on 2026-12-22). The server strips SRT font tags and
+serves WebVTT at `/api/subtitle/<vod_id>/<episode>.vtt`. Other titles do not
+have local subtitle files yet.
 
 ## Recovered protocol
 
@@ -135,5 +165,23 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
   (video visible at the USA Network opening). Audio is AAC 48 kHz mono,
   non-silent (`volumedetect` mean -26.8 dB, max -8.7 dB), and reaches the
   PipeWire `Dummy Output` sink; the VM has no physical audio device.
+- Web streaming app tested on 2026-12-22 with Chromium 150 + chromedriver on
+  `DISPLAY=:0`:
+  - `/api/home`, `/api/search`, `/api/detail`, `/api/subtitle/...`, and
+    `/api/image` returned HTTP 200; playlist returned 200; segment Range
+    request returned 206 `video/mp2t`.
+  - Search `Mr. Robot` returned 4 seasons; Season 1 detail showed 10 episodes
+    with 10 `SUB INDO` badges.
+  - Episode 1 played with `hls.js` (`readyState` 4, duration 3894.93 s);
+    progress was saved at 123.4 → 128.19 → 130+ s.
+  - The Continue Watching card resumed at the saved position; the detail
+    button changed to `Lanjutkan Episode 1 • 2:10`.
+  - Subtitle track mode was `showing` with 935 cues, and an active Indonesian
+    cue rendered in the player screenshot. The toggle switched mode
+    `hidden` → `showing`. All 10 episodes returned valid WebVTT (558–935 cues
+    each).
+- Not tested: full-length playback to the end, visual subtitle sync on
+  episodes 2–10, physical audio output (VM only exposes `Dummy Output`), and
+  subtitles for titles other than Mr. Robot Season 1.
 - The APK is a third-party movie app; use it only for content you have the
   right to access.

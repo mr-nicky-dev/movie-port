@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MovieCine - Streaming</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" id="brand" type="button">MOVIE<span>CINE</span></button>
+    <nav class="nav">
+      <button class="nav-btn" id="nav-home" type="button">Beranda</button>
+    </nav>
+    <form class="search-form" id="search-form">
+      <input id="search-input" type="search" placeholder="Cari film atau serial..." autocomplete="off">
+      <button type="submit">Cari</button>
+    </form>
+  </header>
+
+  <main id="app"></main>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="/hls.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

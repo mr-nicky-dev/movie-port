@@ -21,10 +21,12 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import uuid
 from pathlib import Path
 
@@ -86,6 +88,10 @@ CHANNEL = "movieid_sh_1000"
 
 CONFIG_DIR = Path.home() / ".config" / "moviecine-linux"
 CONFIG_FILE = CONFIG_DIR / "config.json"
+PROGRESS_FILE = CONFIG_DIR / "progress.json"
+NATIVE_DIR = Path(__file__).resolve().parent
+WEB_DIR = NATIVE_DIR / "web"
+SUBTITLE_DIR = NATIVE_DIR / "subtitles"
 
 
 # --------------------------------------------------------------------------
@@ -433,6 +439,479 @@ class StreamProxy:
 
 
 # --------------------------------------------------------------------------
+# Streaming web app: progress, subtitles, and local media server
+# --------------------------------------------------------------------------
+def _send_json(handler, obj, status=200):
+    body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def srt_to_vtt(data):
+    """Convert SRT bytes to a clean WebVTT document."""
+    text = data.decode("utf-8-sig", errors="replace")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"</?font[^>]*>", "", text)
+    text = re.sub(r"\{\\an\d+\}", "", text)
+    text = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", text)
+    return "WEBVTT\n\n" + text.strip() + "\n"
+
+
+def subtitle_file(vod_id, episode):
+    vod_id, episode = str(vod_id), int(episode)
+    if vod_id == "659701755":
+        path = SUBTITLE_DIR / "mr-robot-s01" / f"S01E{episode:02d}.srt"
+        if path.exists():
+            return path
+    general = SUBTITLE_DIR / vod_id / f"E{episode:02d}.srt"
+    return general if general.exists() else None
+
+
+class ProgressStore:
+    """Per-episode watch progress saved in the user config directory."""
+
+    def __init__(self, path=PROGRESS_FILE):
+        self.path = path
+        self.lock = threading.Lock()
+        self.data = self._load()
+
+    def _load(self):
+        try:
+            value = json.loads(self.path.read_text())
+            return value if isinstance(value, dict) else {}
+        except Exception:
+            return {}
+
+    def _save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2))
+        tmp.replace(self.path)
+
+    @staticmethod
+    def _key(vod_id, episode):
+        return f"{vod_id}:{int(episode)}"
+
+    def all(self):
+        with self.lock:
+            return sorted(
+                (dict(v) for v in self.data.values()),
+                key=lambda v: v.get("updated", 0),
+                reverse=True,
+            )
+
+    def get(self, vod_id, episode):
+        with self.lock:
+            value = self.data.get(self._key(vod_id, episode))
+            return dict(value) if value else None
+
+    def update(self, payload):
+        vod_id = str(payload.get("vod_id") or "").strip()
+        try:
+            episode = int(payload.get("episode") or 0)
+            position = max(0.0, float(payload.get("position") or 0))
+            duration = max(0.0, float(payload.get("duration") or 0))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("invalid progress values") from exc
+        if not vod_id or episode < 1:
+            raise ValueError("vod_id and episode are required")
+        key = self._key(vod_id, episode)
+        with self.lock:
+            old = self.data.get(key) or {}
+            if duration <= 0:
+                duration = float(old.get("duration") or 0)
+            if position > duration > 0:
+                position = duration
+            ended = bool(payload.get("completed")) or (
+                duration > 0 and position >= max(0.0, duration - 20)
+            )
+            rec = {
+                **old,
+                "vod_id": vod_id,
+                "episode": episode,
+                "position": round(position, 2),
+                "duration": round(duration, 2),
+                "completed": ended,
+                "updated": int(time.time()),
+            }
+            for field in ("vod_name", "pic", "episode_title"):
+                if payload.get(field) is not None:
+                    rec[field] = str(payload.get(field))
+            self.data[key] = rec
+            self._save()
+            return dict(rec)
+
+
+class WebApp:
+    """Local streaming UI server with HLS signing, progress, and subtitles."""
+
+    STATIC_FILES = {
+        "/": ("index.html", "text/html; charset=utf-8"),
+        "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+        "/style.css": ("style.css", "text/css; charset=utf-8"),
+        "/hls.min.js": ("hls.min.js", "application/javascript; charset=utf-8"),
+    }
+
+    def __init__(self, host="127.0.0.1", port=8765):
+        self.host = host
+        self.port = port
+        self.client = Client()
+        self.progress = ProgressStore()
+        self.streams = {}
+        self.stream_lock = threading.Lock()
+        self.api_lock = threading.Lock()
+        self.ws_key = derive_ws_key()
+        self.httpd = None
+
+    @staticmethod
+    def _img(url):
+        return "/api/image?url=" + urllib.parse.quote(url, safe="") if url else ""
+
+    def _normalize(self, videos):
+        out = []
+        for v in videos:
+            out.append(
+                {
+                    "id": str(v.get("id")),
+                    "name": v.get("name") or "?",
+                    "year": str(v.get("year") or ""),
+                    "pic": self._img(v.get("pic") or ""),
+                }
+            )
+        return out
+
+    def _register_stream(self, vod_id, episode, url):
+        token = hashlib.md5(f"{vod_id}:{episode}:{url}".encode()).hexdigest()[:16]
+        entry = {
+            "url": url,
+            "base": url.split("?", 1)[0].rsplit("/", 1)[0],
+        }
+        with self.stream_lock:
+            self.streams[token] = entry
+        return token
+
+    def _get_stream(self, token):
+        with self.stream_lock:
+            return self.streams.get(token)
+
+    def api_home(self):
+        with self.api_lock:
+            hot = self.client.hot_search()
+            try:
+                channels = self.client.channels()
+            except Exception:
+                channels = []
+        hot = self._normalize(hot)
+        chans = [
+            {"id": str(ch.get("id")), "name": ch.get("channel_name") or str(ch.get("id"))}
+            for ch in channels
+        ]
+        return {
+            "featured": hot[0] if hot else None,
+            "hot": hot,
+            "channels": chans,
+            "continue": self.progress.all(),
+        }
+
+    def api_search(self, keyword):
+        with self.api_lock:
+            videos = self.client.search(keyword)
+        return {"items": self._normalize(videos)}
+
+    def api_channel(self, channel_id, page=1):
+        with self.api_lock:
+            modules = self.client.channel_info(channel_id, page=page, size=24)
+            videos = self.client.videos_from_modules(modules)
+        return {"items": self._normalize(videos)}
+
+    def api_detail(self, vod_id):
+        with self.api_lock:
+            d = self.client.detail(vod_id)
+        vid = str(d.get("id") or vod_id)
+        eps = []
+        for idx, ep in enumerate(d.get("vod_collection") or [], start=1):
+            url = ep.get("vod_url")
+            if not url:
+                continue
+            number = len(eps) + 1
+            token = self._register_stream(vid, number, url)
+            sub = subtitle_file(vid, number)
+            eps.append(
+                {
+                    "episode": number,
+                    "title": str(ep.get("title") or number),
+                    "duration": ep.get("duration") or "",
+                    "duration_seconds": int(ep.get("vod_duration") or 0),
+                    "stream": f"/stream/{token}/playlist.m3u8",
+                    "subtitle": f"/api/subtitle/{vid}/{number}.vtt" if sub else None,
+                    "progress": self.progress.get(vid, number),
+                }
+            )
+        series = []
+        for item in d.get("series_info") or []:
+            series.append(
+                {
+                    "id": str(item.get("vod_id")),
+                    "name": item.get("series") or "",
+                    "default": bool(item.get("default")),
+                }
+            )
+        return {
+            "id": vid,
+            "name": d.get("vod_name") or "?",
+            "pic": self._img(d.get("vod_pic") or ""),
+            "year": str(d.get("vod_year") or ""),
+            "rating": d.get("vod_douban_score") or "",
+            "tag": d.get("vod_tag") or "",
+            "blurb": d.get("vod_blurb") or "",
+            "actor": d.get("vod_actor") or "",
+            "director": d.get("vod_director") or "",
+            "area": d.get("vod_area") or "",
+            "series": series,
+            "episodes": eps,
+        }
+
+    def _serve_playlist(self, handler, entry):
+        try:
+            resp = requests.get(
+                sign_stream_url(entry["url"], self.ws_key),
+                headers={"User-Agent": "Mozi"},
+                timeout=20,
+            )
+            if resp.status_code != 200:
+                handler.send_error(502, "playlist upstream returned %d" % resp.status_code)
+                return
+            lines = []
+            for line in resp.text.splitlines():
+                item = line.strip()
+                if not item or item.startswith("#"):
+                    lines.append(line)
+                else:
+                    parsed = urllib.parse.urlsplit(item)
+                    if item.startswith(("http://", "https://", "/")):
+                        rel = parsed.path.rsplit("/", 1)[-1]
+                        if parsed.query:
+                            rel += "?" + parsed.query
+                    else:
+                        rel = item
+                    lines.append("seg/" + rel)
+            body = ("\n".join(lines) + "\n").encode("utf-8")
+            handler.send_response(200)
+            handler.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            handler.send_header("Content-Length", str(len(body)))
+            handler.send_header("Cache-Control", "no-store")
+            handler.end_headers()
+            handler.wfile.write(body)
+        except Exception:
+            try:
+                handler.send_error(502, "playlist error")
+            except Exception:
+                pass
+
+    def _serve_segment(self, handler, entry, rel, query):
+        upstream = entry["base"] + "/" + rel
+        if query:
+            upstream += "?" + query
+        headers = {"User-Agent": "Mozi"}
+        if handler.headers.get("Range"):
+            headers["Range"] = handler.headers["Range"]
+        resp = None
+        try:
+            resp = requests.get(
+                sign_stream_url(upstream, self.ws_key),
+                headers=headers,
+                stream=True,
+                timeout=30,
+            )
+            if resp.status_code >= 400:
+                handler.send_error(502, "segment upstream returned %d" % resp.status_code)
+                return
+            handler.send_response(resp.status_code)
+            handler.send_header("Content-Type", "video/mp2t")
+            handler.send_header("Accept-Ranges", "bytes")
+            for name in ("Content-Length", "Content-Range"):
+                if name in resp.headers:
+                    handler.send_header(name, resp.headers[name])
+            handler.end_headers()
+            for chunk in resp.iter_content(64 * 1024):
+                if chunk:
+                    handler.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            try:
+                handler.send_error(502, "segment error")
+            except Exception:
+                pass
+        finally:
+            if resp is not None:
+                resp.close()
+
+    def _serve_image(self, handler, url):
+        parsed = urllib.parse.urlsplit(url)
+        host = parsed.hostname or ""
+        if parsed.scheme not in ("http", "https") or not (
+            host == "q2w7.com" or host.endswith(".q2w7.com")
+        ):
+            handler.send_error(403)
+            return
+        try:
+            resp = requests.get(url, headers={"User-Agent": "Mozi"}, timeout=20)
+            if resp.status_code != 200:
+                handler.send_error(502)
+                return
+            body = resp.content
+            handler.send_response(200)
+            handler.send_header(
+                "Content-Type", resp.headers.get("Content-Type", "image/jpeg")
+            )
+            handler.send_header("Content-Length", str(len(body)))
+            handler.send_header("Cache-Control", "public, max-age=86400")
+            handler.end_headers()
+            handler.wfile.write(body)
+        except Exception:
+            try:
+                handler.send_error(502)
+            except Exception:
+                pass
+
+    def _serve_subtitle(self, handler, vod_id, episode):
+        path = subtitle_file(vod_id, episode)
+        if not path:
+            handler.send_error(404)
+            return
+        body = srt_to_vtt(path.read_bytes()).encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/vtt; charset=utf-8")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Cache-Control", "public, max-age=3600")
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    def handle_get(self, handler):
+        parts = urllib.parse.urlsplit(handler.path)
+        path = parts.path
+        query = urllib.parse.parse_qs(parts.query)
+
+        if path in self.STATIC_FILES:
+            name, ctype = self.STATIC_FILES[path]
+            file_path = WEB_DIR / name
+            if not file_path.exists():
+                handler.send_error(404)
+                return
+            body = file_path.read_bytes()
+            handler.send_response(200)
+            handler.send_header("Content-Type", ctype)
+            handler.send_header("Content-Length", str(len(body)))
+            handler.send_header(
+                "Cache-Control", "no-cache" if name in ("index.html", "app.js", "style.css")
+                else "public, max-age=86400"
+            )
+            handler.end_headers()
+            handler.wfile.write(body)
+            return
+
+        if path == "/favicon.ico":
+            handler.send_response(204)
+            handler.end_headers()
+            return
+
+        try:
+            if path == "/api/home":
+                _send_json(handler, self.api_home())
+            elif path == "/api/search":
+                keyword = (query.get("q") or [""])[0].strip()
+                if not keyword:
+                    _send_json(handler, {"items": []})
+                else:
+                    _send_json(handler, self.api_search(keyword))
+            elif path == "/api/channel":
+                cid = (query.get("id") or [""])[0]
+                page = int((query.get("page") or ["1"])[0])
+                _send_json(handler, self.api_channel(cid, page=page))
+            elif path == "/api/detail":
+                vid = (query.get("id") or [""])[0]
+                if not vid:
+                    _send_json(handler, {"error": "missing id"}, 400)
+                else:
+                    _send_json(handler, self.api_detail(vid))
+            elif path == "/api/progress":
+                _send_json(handler, {"items": self.progress.all()})
+            elif path == "/api/image":
+                url = (query.get("url") or [""])[0]
+                if not url:
+                    handler.send_error(400)
+                else:
+                    self._serve_image(handler, url)
+            elif path.startswith("/api/subtitle/"):
+                m = re.match(r"^/api/subtitle/([^/]+)/(\d+)\.vtt$", path)
+                if not m:
+                    handler.send_error(404)
+                else:
+                    self._serve_subtitle(handler, m.group(1), int(m.group(2)))
+            elif path.startswith("/stream/"):
+                rest = path[len("/stream/"):]
+                token, _, tail = rest.partition("/")
+                entry = self._get_stream(token)
+                if not entry:
+                    handler.send_error(404)
+                elif tail == "playlist.m3u8":
+                    self._serve_playlist(handler, entry)
+                elif tail.startswith("seg/"):
+                    self._serve_segment(handler, entry, tail[4:], parts.query)
+                else:
+                    handler.send_error(404)
+            else:
+                handler.send_error(404)
+        except ApiError as exc:
+            _send_json(handler, {"error": str(exc)}, 502)
+        except Exception as exc:
+            _send_json(handler, {"error": str(exc)}, 502)
+
+    def handle_post(self, handler):
+        parts = urllib.parse.urlsplit(handler.path)
+        if parts.path != "/api/progress":
+            handler.send_error(404)
+            return
+        try:
+            length = int(handler.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 65536:
+                raise ValueError("invalid body")
+            payload = json.loads(handler.rfile.read(length).decode("utf-8"))
+            record = self.progress.update(payload)
+            _send_json(handler, record)
+        except (ValueError, json.JSONDecodeError) as exc:
+            _send_json(handler, {"error": str(exc)}, 400)
+
+    def serve_forever(self):
+        app = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_GET(self):
+                app.handle_get(self)
+
+            def do_POST(self):
+                app.handle_post(self)
+
+        self.httpd = http.server.ThreadingHTTPServer((self.host, self.port), Handler)
+        self.httpd.daemon_threads = True
+        print(f"Movie PP Cine streaming app: http://{self.host}:{self.port}/", flush=True)
+        try:
+            self.httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.httpd.server_close()
+
+
+# --------------------------------------------------------------------------
 # Player
 # --------------------------------------------------------------------------
 def _player_env(player):
@@ -497,6 +976,8 @@ def run_cli(args):
     elif args.cmd == "detail":
         d = c.detail(args.id)
         print(json.dumps(d, indent=2, ensure_ascii=False)[:4000])
+    elif args.cmd == "serve":
+        WebApp(args.host, args.port).serve_forever()
     elif args.cmd == "play":
         d = c.detail(args.id)
         urls = []
@@ -669,6 +1150,9 @@ def main():
     sub.add_parser("hot")
     p_det = sub.add_parser("detail")
     p_det.add_argument("id")
+    p_serve = sub.add_parser("serve")
+    p_serve.add_argument("--host", default="127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8765)
     p_play = sub.add_parser("play")
     p_play.add_argument("id")
     p_play.add_argument("--episode", type=int, default=1)
