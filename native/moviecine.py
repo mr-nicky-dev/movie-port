@@ -1279,6 +1279,57 @@ class WebApp:
             "continue": self.progress.all(),
         }
 
+    HOME_SECTIONS = (
+        ("rilis-2025", "Rilis 2025", "2025"),
+        ("rilis-2024", "Rilis 2024", "2024"),
+        ("action", "Action & Petualangan", "action"),
+        ("horror", "Horor & Misteri", "horror"),
+        ("drama", "Drama & Komedi", "drama"),
+        ("romantis", "Romantis", "love"),
+        ("anime", "Anime", "anime"),
+    )
+
+    def api_sections(self):
+        """Extra home rows: every channel plus curated keyword searches."""
+        now = time.time()
+        with self.stream_lock:
+            cached = self.__dict__.get("_sections_cache")
+            if cached and now - cached[0] < 120:
+                return cached[1]
+        sections = []
+        with self.api_lock:
+            try:
+                channels = self.client.channels()
+            except Exception:
+                channels = []
+            for ch in channels:
+                cid = str(ch.get("id") or "")
+                name = ch.get("channel_name") or cid
+                if not cid:
+                    continue
+                try:
+                    modules = self.client.channel_info(cid, page=1, size=24)
+                    videos = self.client.videos_from_modules(modules)
+                except Exception:
+                    continue
+                items = self._normalize(videos)
+                if items:
+                    sections.append({"id": "channel-" + cid, "name": name, "items": items})
+            for sid, title, keyword in self.HOME_SECTIONS:
+                try:
+                    videos = self.client.search(keyword)
+                except Exception:
+                    continue
+                items = self._normalize(videos)
+                if items:
+                    sections.append(
+                        {"id": sid, "name": title, "items": items, "keyword": keyword}
+                    )
+        result = {"sections": sections}
+        with self.stream_lock:
+            self.__dict__["_sections_cache"] = (now, result)
+        return result
+
     def api_search(self, keyword):
         with self.api_lock:
             videos = self.client.search(keyword)
@@ -1492,6 +1543,8 @@ class WebApp:
         try:
             if path == "/api/home":
                 _send_json(handler, self.api_home())
+            elif path == "/api/sections":
+                _send_json(handler, self.api_sections())
             elif path == "/api/search":
                 keyword = (query.get("q") or [""])[0].strip()
                 if not keyword:

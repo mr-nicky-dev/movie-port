@@ -6,6 +6,7 @@ const searchInput = document.getElementById("search-input");
 
 const state = {
   home: null,
+  sections: [],
   detail: null,
   current: null,
   hls: null,
@@ -609,6 +610,26 @@ function gridHtml(items) {
   return `<div class="grid">${items.map((item, i) => cardHtml(item, i)).join("")}</div>`;
 }
 
+function homeSectionHtml(sec) {
+  const items = (sec && sec.items) || [];
+  if (!items.length) return "";
+  const preview = items.slice(0, 10);
+  const rest = items.slice(10);
+  return `
+    <section class="section home-section" data-section="${esc(sec.id || "")}">
+      <div class="section-head">
+        <h2>${esc(sec.name || "Film")}</h2>
+        <span class="hint">${items.length} judul</span>
+      </div>
+      <div class="grid">${preview.map((item, i) => cardHtml(item, i)).join("")}</div>
+      ${rest.length ? `
+        <div class="more-grid" hidden><div class="grid">${rest.map((item, i) => cardHtml(item, i)).join("")}</div></div>
+        <div class="section-more-wrap"><button class="ghost-btn section-more" type="button" data-more-section>Lihat semua (${items.length})</button></div>
+      ` : ""}
+    </section>
+  `;
+}
+
 function continueCardHtml(item) {
   const pct = progressPct(item);
   const remaining = Math.max(0, (Number(item.duration) || 0) - (Number(item.position) || 0));
@@ -679,6 +700,8 @@ function renderHome(home) {
     `
     : "";
 
+  const sectionsHtml = (state.sections || []).map(homeSectionHtml).join("");
+
   app.innerHTML = `
     ${heroHtml}
     ${continueHtml}
@@ -690,6 +713,7 @@ function renderHome(home) {
       ${gridHtml(hot)}
     </section>
     ${channelsHtml}
+    ${sectionsHtml}
     <div style="height:40px"></div>
   `;
 }
@@ -698,9 +722,13 @@ async function showHome() {
   closePlayer();
   app.innerHTML = loadingHtml("Memuat katalog...");
   try {
-    const home = await api("/api/home");
+    const [home, sectionRes] = await Promise.all([
+      api("/api/home"),
+      api("/api/sections").catch(() => ({ sections: [] })),
+    ]);
     home.continue = mergeProgressRecords(home.continue);
     state.home = home;
+    state.sections = sectionRes.sections || [];
     renderHome(home);
     setBottomActive("home");
   } catch (err) {
@@ -1281,6 +1309,18 @@ app.addEventListener("click", (event) => {
     const native = window.MovieCineApp;
     if (native && typeof native.checkUpdate === "function") native.checkUpdate();
   }
+});
+
+app.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-more-section]");
+  if (!btn) return;
+  const section = btn.closest(".home-section");
+  const more = section && section.querySelector(".more-grid");
+  if (!more) return;
+  const show = more.hidden;
+  more.hidden = !show;
+  const total = section.querySelectorAll(".card").length;
+  btn.textContent = show ? "Tampilkan lebih sedikit" : `Lihat semua (${total})`;
 });
 
 function readAuthHash() {
