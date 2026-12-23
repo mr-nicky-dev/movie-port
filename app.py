@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from native.moviecine import WebApp  # noqa: E402
+from native.moviecine import WebApp, allowed_cors_origin  # noqa: E402
 
 app = Flask(__name__)
 web = WebApp()
@@ -90,7 +90,10 @@ def favicon():
 @app.after_request
 def add_cors(resp):
     if request.path.startswith("/api/"):
-        resp.headers["Access-Control-Allow-Origin"] = "*"
-        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
-        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        origin = allowed_cors_origin(request.headers)
+        if origin:
+            resp.headers["Access-Control-Allow-Origin"] = origin
+            resp.headers["Vary"] = "Origin"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return resp

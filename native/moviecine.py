@@ -23,6 +23,7 @@ import html as html_lib
 import http.server
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -459,15 +460,36 @@ class StreamProxy:
 # --------------------------------------------------------------------------
 # Streaming web app: progress, subtitles, and local media server
 # --------------------------------------------------------------------------
+ALLOWED_ORIGINS = {
+    "https://movie.nickystore.my.id",
+    "https://movie-cine-two.vercel.app",
+    "http://127.0.0.1:8765",
+    "http://localhost:8765",
+}
+
+
+def allowed_cors_origin(headers):
+    origin = (headers.get("Origin") or "").strip()
+    if origin in ALLOWED_ORIGINS:
+        return origin
+    host = (headers.get("Host") or "").strip().lower()
+    if origin and host and origin == ("https://" + host):
+        return origin
+    return ""
+
+
 def _send_json(handler, obj, status=200):
     body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Cache-Control", "no-store")
-    handler.send_header("Access-Control-Allow-Origin", "*")
-    handler.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-    handler.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    origin = allowed_cors_origin(handler.headers)
+    if origin:
+        handler.send_header("Access-Control-Allow-Origin", origin)
+        handler.send_header("Vary", "Origin")
+        handler.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        handler.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
     handler.end_headers()
     handler.wfile.write(body)
 
@@ -708,16 +730,23 @@ def clean_progress(payload, old=None):
     """Validate and normalize one watch-progress record."""
     old = old or {}
     vod_id = str(payload.get("vod_id") or "").strip()[:64]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", vod_id or ""):
+        raise ValueError("invalid vod_id")
     try:
         episode = int(payload.get("episode") or 0)
-        position = max(0.0, float(payload.get("position") or 0))
-        duration = max(0.0, float(payload.get("duration") or 0))
+        position = float(payload.get("position") or 0)
+        duration = float(payload.get("duration") or 0)
     except (TypeError, ValueError) as exc:
         raise ValueError("invalid progress values") from exc
+    if not math.isfinite(position) or not math.isfinite(duration):
+        raise ValueError("invalid progress values")
+    position = max(0.0, min(position, 100000.0))
+    duration = max(0.0, min(duration, 100000.0))
     if not vod_id or episode < 1 or episode > 100000:
         raise ValueError("vod_id and episode are required")
     if duration <= 0:
-        duration = float(old.get("duration") or 0)
+        old_duration = float(old.get("duration") or 0)
+        duration = old_duration if math.isfinite(old_duration) and old_duration > 0 else 0.0
     if position > duration > 0:
         position = duration
     ended = bool(payload.get("completed")) or (
@@ -734,7 +763,10 @@ def clean_progress(payload, old=None):
     }
     for field in ("vod_name", "pic", "episode_title"):
         if payload.get(field) is not None:
-            rec[field] = str(payload.get(field))[:500]
+            value = str(payload.get(field))[:500]
+            if field == "pic" and value and not re.match(r"^(https?://|/)", value, re.I):
+                value = ""
+            rec[field] = value
     return rec
 
 
@@ -1128,6 +1160,7 @@ class WebApp:
         self.stream_lock = threading.Lock()
         self.subtitle_cache = {}
         self.subtitle_misses = {}
+        self.auth_attempts = {}
         self.api_lock = threading.Lock()
         self.ws_key = derive_ws_key()
         self.httpd = None
@@ -1260,11 +1293,14 @@ class WebApp:
         error = params.get("error")
         title = "Login gagal" if error else "Login berhasil"
         message = error or "Kembali ke aplikasi MovieCine..."
-        safe_link = deep_link.replace("&", "&amp;").replace('"', "&quot;")
+        safe_link = html_lib.escape(deep_link, quote=True)
+        safe_title = html_lib.escape(str(title), quote=True)
+        safe_message = html_lib.escape(str(message), quote=True)
+        safe_script_link = json.dumps(deep_link).replace("</", "<\\/")
         html = (
             "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            f"<title>{title}</title><style>"
+            f"<title>{safe_title}</title><style>"
             "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
             "background:#08080c;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;padding:24px}"
             ".card{max-width:380px;width:100%;padding:26px 22px;border-radius:22px;text-align:center;"
@@ -1273,9 +1309,9 @@ class WebApp:
             "a{display:inline-block;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:800;"
             "color:#fff;background:linear-gradient(135deg,#ff5661,#e50914 52%,#9e060f)}"
             "</style></head><body><div class=\"card\">"
-            f"<h1>{title}</h1><p>{message}</p>"
+            f"<h1>{safe_title}</h1><p>{safe_message}</p>"
             f"<a href=\"{safe_link}\">Buka Aplikasi MovieCine</a>"
-            f"<script>setTimeout(function(){{window.location.href={json.dumps(deep_link)};}},150);</script>"
+            f"<script>setTimeout(function(){{window.location.href={safe_script_link};}},150);</script>"
             "</div></body></html>"
         ).encode("utf-8")
         handler.send_response(200)
@@ -1371,7 +1407,10 @@ class WebApp:
             )
             if info_resp.status_code != 200:
                 raise CloudError("Gagal membaca profil Google.", 502)
-            result = self.cloud.google_login(info_resp.json())
+            profile_info = info_resp.json()
+            if profile_info.get("email") and profile_info.get("email_verified") not in (True, "true"):
+                raise CloudError("Email Google belum terverifikasi. Verifikasi dulu lalu coba lagi.", 403)
+            result = self.cloud.google_login(profile_info)
             token = result["token"]
             username = result["user"]["username"]
             if app_flag:
@@ -1665,6 +1704,12 @@ class WebApp:
                 pass
 
     def _serve_segment(self, handler, entry, rel, query):
+        if not rel or ".." in rel or rel.startswith(("/", "\\")) or "\\" in rel:
+            handler.send_error(404)
+            return
+        if len(query or "") > 1024:
+            handler.send_error(414)
+            return
         upstream = entry["base"] + "/" + rel
         if query:
             upstream += "?" + query
@@ -1866,8 +1911,12 @@ class WebApp:
             if vtt and len(vtt) > 30:
                 self.subtitle_cache[cache_key] = vtt
                 self.subtitle_misses.pop(cache_key, None)
+                while len(self.subtitle_cache) > 200:
+                    self.subtitle_cache.pop(next(iter(self.subtitle_cache)))
                 return vtt
         self.subtitle_misses[cache_key] = time.time()
+        while len(self.subtitle_misses) > 500:
+            self.subtitle_misses.pop(next(iter(self.subtitle_misses)))
         return None
 
     def _serve_subtitle(self, handler, vod_id, episode):
@@ -1944,19 +1993,28 @@ class WebApp:
             elif path == "/api/movies":
                 _send_json(handler, self.api_movies())
             elif path == "/api/search":
-                keyword = (query.get("q") or [""])[0].strip()
+                keyword = (query.get("q") or [""])[0].strip()[:100]
                 if not keyword:
                     _send_json(handler, {"items": []})
                 else:
                     _send_json(handler, self.api_search(keyword))
             elif path == "/api/channel":
-                cid = (query.get("id") or [""])[0]
-                page = int((query.get("page") or ["1"])[0])
+                cid = (query.get("id") or [""])[0].strip()[:64]
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", cid or ""):
+                    _send_json(handler, {"error": "invalid channel"}, 400)
+                    return
+                try:
+                    page = int((query.get("page") or ["1"])[0])
+                except ValueError:
+                    page = 1
+                page = max(1, min(page, 1000))
                 _send_json(handler, self.api_channel(cid, page=page))
             elif path == "/api/detail":
-                vid = (query.get("id") or [""])[0]
+                vid = (query.get("id") or [""])[0].strip()
                 if not vid:
                     _send_json(handler, {"error": "missing id"}, 400)
+                elif not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", vid):
+                    _send_json(handler, {"error": "invalid id"}, 400)
                 else:
                     _send_json(handler, self.api_detail(vid))
             elif path == "/api/auth/google/start":
@@ -1981,7 +2039,7 @@ class WebApp:
                 else:
                     self._serve_image(handler, url)
             elif path.startswith("/api/subtitle/"):
-                m = re.match(r"^/api/subtitle/([^/]+)/(\d+)\.vtt$", path)
+                m = re.match(r"^/api/subtitle/([A-Za-z0-9_-]{1,64})/([1-9]\d{0,4})\.vtt$", path)
                 if not m:
                     handler.send_error(404)
                 else:
@@ -2020,6 +2078,20 @@ class WebApp:
             if not isinstance(payload, dict):
                 raise ValueError("invalid body")
             token = self._token(handler)
+            if path in ("/api/auth/register", "/api/auth/login"):
+                ip = (handler.headers.get("X-Forwarded-For") or handler.headers.get("X-Real-IP") or "local")
+                ip = ip.split(",")[0].strip()[:64] or "local"
+                now = time.time()
+                with self.api_lock:
+                    recent = [t for t in self.auth_attempts.get(ip, []) if now - t < 600]
+                    if len(recent) >= 25:
+                        self.auth_attempts[ip] = recent
+                        raise CloudError("Terlalu banyak percobaan masuk. Coba lagi beberapa menit.", 429)
+                    recent.append(now)
+                    self.auth_attempts[ip] = recent
+                    if len(self.auth_attempts) > 2000:
+                        self.auth_attempts.clear()
+                        self.auth_attempts[ip] = recent
             if path == "/api/auth/register":
                 _send_json(handler, self.cloud.register(payload))
             elif path == "/api/auth/login":
@@ -2062,9 +2134,12 @@ class WebApp:
 
             def do_OPTIONS(self):
                 self.send_response(204)
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                origin = allowed_cors_origin(self.headers)
+                if origin:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
+                    self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+                    self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.end_headers()
 
         self.httpd = http.server.ThreadingHTTPServer((self.host, self.port), Handler)

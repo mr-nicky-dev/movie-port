@@ -23,7 +23,7 @@ import java.io.File;
 
 /** Loads the hosted MovieCine site directly in a WebView with native update and Google login. */
 public class MainActivity extends Activity {
-    public static final String VERSION_NAME = "1.3.2";
+    public static final String VERSION_NAME = "1.3.3";
     private static final String APP_URL = "https://movie.nickystore.my.id/";
     private static final String APP_HOST = "movie.nickystore.my.id";
 
@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
@@ -60,11 +61,15 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
                 String host = uri.getHost();
-                if (host != null && host.equalsIgnoreCase(APP_HOST)) return false;
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (Exception ignored) { /* ignore */ }
+                if (("https".equals(scheme) || "http".equals(scheme))
+                        && host != null && host.equalsIgnoreCase(APP_HOST)) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) { /* ignore */ }
+                }
                 return true;
             }
 

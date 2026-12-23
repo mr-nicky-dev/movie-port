@@ -115,6 +115,9 @@ public final class UpdateChecker {
     }
 
     public static void download(String url, File dest, Progress cb) throws Exception {
+        if (url == null || !url.startsWith("https://")) {
+            throw new RuntimeException("URL update tidak aman");
+        }
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(30000);
         c.setReadTimeout(30000);

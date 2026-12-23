@@ -89,6 +89,14 @@ function esc(value) {
     .replace(/'/g, "&#39;");
 }
 
+/* Safe inline background-image value; blocks CSS injection via image URLs. */
+function cssBg(url) {
+  const value = String(url || "").trim();
+  if (!/^(https?:\/\/|\/)/i.test(value)) return "";
+  const escaped = value.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/[\r\n]/g, "");
+  return `background-image:url('${esc(escaped)}')`;
+}
+
 function fmtTime(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
   const h = Math.floor(s / 3600);
@@ -191,8 +199,13 @@ function loadAuth() {
 function saveAuth(data) {
   auth = data;
   try {
-    if (data) localStorage.setItem(AUTH_KEY, JSON.stringify(data));
-    else localStorage.removeItem(AUTH_KEY);
+    if (data) {
+      localStorage.setItem(AUTH_KEY, JSON.stringify(data));
+    } else {
+      localStorage.removeItem(AUTH_KEY);
+      /* Do not leave one account's watch history for the next account. */
+      localStorage.removeItem(PROGRESS_STORE_KEY);
+    }
   } catch (_) { /* ignore */ }
 }
 
@@ -639,7 +652,7 @@ function openPlayer(detail, ep) {
   window.scrollTo(0, 0);
   app.innerHTML = `
     <section class="player-view">
-      <div class="player-ambient" style="background-image:url('${esc(detail.pic)}')"></div>
+      <div class="player-ambient" style="${cssBg(detail.pic)}"></div>
       <div class="player-content">
         <div class="player-top">
           <button class="ghost-btn player-back" type="button" data-action="back-detail">← Kembali</button>
@@ -1002,7 +1015,7 @@ function renderHome(home) {
   const heroHtml = featured
     ? `
       <section class="hero">
-        <div class="hero-bg" style="background-image:url('${esc(featured.pic)}')"></div>
+        <div class="hero-bg" style="${cssBg(featured.pic)}"></div>
         <div class="hero-content">
           <span class="eyebrow">Sedang Populer</span>
           <h1>${esc(featured.name)}</h1>
@@ -1244,7 +1257,7 @@ function renderDetail(d, autoPlayEp) {
 
   app.innerHTML = `
     <section class="detail-hero">
-      <div class="detail-backdrop" style="background-image:url('${esc(d.pic)}')"></div>
+      <div class="detail-backdrop" style="${cssBg(d.pic)}"></div>
       <div class="detail-inner">
         <button class="ghost-btn" type="button" data-action="home">← Beranda</button>
         <div class="detail-main">
