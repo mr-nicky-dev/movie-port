@@ -2111,3 +2111,51 @@ body.player-open .player-content { min-height: 100vh; }
   .home-section .card-title { font-size: 0.78rem; }
   .home-section .card-sub { font-size: 0.68rem; }
 }
+
+/* ---------- Anime page + corner theme button ---------- */
+.anime-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+@media (max-width: 640px) {
+  .anime-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .anime-grid .card-title { font-size: 0.78rem; }
+  .anime-grid .card-sub { font-size: 0.68rem; }
+}
+.theme-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 55;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
+}
+.theme-fab svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-fab:active { transform: scale(0.93); }
+body.player-open .theme-fab { display: none; }
+@media (min-width: 721px) {
+  .theme-fab { bottom: 22px; right: 22px; }
+}

@@ -7,6 +7,8 @@ const searchInput = document.getElementById("search-input");
 const state = {
   home: null,
   sections: [],
+  animeItems: [],
+  animeShown: 30,
   detail: null,
   current: null,
   hls: null,
@@ -736,6 +738,40 @@ async function showHome() {
   }
 }
 
+function renderAnime() {
+  const items = state.animeItems || [];
+  const shown = Math.min(state.animeShown || 30, items.length);
+  const visible = items.slice(0, shown);
+  const rest = items.length - shown;
+  closePlayer();
+  app.innerHTML = `
+    <section class="section anime-page" style="padding-top:28px">
+      <div class="section-head">
+        <h2>Anime</h2>
+        <span class="hint">${items.length} judul anime pilihan</span>
+      </div>
+      ${visible.length ? `<div class="grid anime-grid">${visible.map((item, i) => cardHtml(item, i)).join("")}</div>` : `<div class="empty">Belum ada anime.</div>`}
+      ${rest > 0 ? `<div class="section-more-wrap"><button class="ghost-btn section-more" type="button" data-anime-more>Muat lebih banyak (${rest})</button></div>` : ""}
+    </section>
+    <div style="height:40px"></div>
+  `;
+}
+
+async function showAnime() {
+  closePlayer();
+  app.innerHTML = loadingHtml("Memuat anime...");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  try {
+    const res = await api("/api/anime");
+    state.animeItems = res.items || [];
+    state.animeShown = 30;
+    renderAnime();
+    setBottomActive("anime");
+  } catch (err) {
+    app.innerHTML = errorHtml(err.message || String(err));
+  }
+}
+
 async function doSearch(keyword) {
   const q = keyword.trim();
   if (!q) return;
@@ -901,7 +937,9 @@ async function openDetail(id, autoPlayEp) {
 /* ------------------------------------------------------------------ */
 document.getElementById("brand").addEventListener("click", () => showHome());
 document.getElementById("nav-home").addEventListener("click", () => showHome());
+document.getElementById("nav-anime").addEventListener("click", () => showAnime());
 document.getElementById("nav-profile").addEventListener("click", () => showProfile());
+document.getElementById("theme-fab").addEventListener("click", () => cycleTheme());
 async function showContinue() {
   if (state.current) closePlayer();
   if (!document.querySelector("#continue-section .continue-card")) {
@@ -929,6 +967,8 @@ document.getElementById("bottom-nav").addEventListener("click", (event) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
     searchInput.focus();
     toast("Cari film atau serial");
+  } else if (what === "anime") {
+    showAnime();
   } else if (what === "continue") {
     showContinue();
   } else if (what === "theme") {
@@ -1312,6 +1352,12 @@ app.addEventListener("click", (event) => {
 });
 
 app.addEventListener("click", (event) => {
+  const animeMore = event.target.closest("[data-anime-more]");
+  if (animeMore) {
+    state.animeShown = (state.animeShown || 30) + 30;
+    renderAnime();
+    return;
+  }
   const btn = event.target.closest("[data-more-section]");
   if (!btn) return;
   const section = btn.closest(".home-section");

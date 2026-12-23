@@ -1330,6 +1330,57 @@ class WebApp:
             self.__dict__["_sections_cache"] = (now, result)
         return result
 
+    ANIME_KEYWORDS = (
+        "anime",
+        "isekai",
+        "one piece",
+        "naruto",
+        "jujutsu kaisen",
+        "demon slayer",
+        "attack on titan",
+        "solo leveling",
+        "spy x family",
+        "dandadan",
+    )
+
+    def api_anime(self):
+        now = time.time()
+        with self.stream_lock:
+            cached = self.__dict__.get("_anime_cache")
+            if cached and now - cached[0] < 120:
+                return cached[1]
+        items, seen = [], set()
+
+        def add(videos):
+            for item in self._normalize(videos):
+                if item["id"] in seen:
+                    continue
+                seen.add(item["id"])
+                items.append(item)
+
+        with self.api_lock:
+            try:
+                channels = self.client.channels()
+            except Exception:
+                channels = []
+            for ch in channels:
+                if "anime" not in str(ch.get("channel_name") or "").lower():
+                    continue
+                try:
+                    modules = self.client.channel_info(str(ch.get("id")), page=1, size=24)
+                    add(self.client.videos_from_modules(modules))
+                except Exception:
+                    pass
+            for keyword in self.ANIME_KEYWORDS:
+                try:
+                    add(self.client.search(keyword))
+                except Exception:
+                    continue
+        result = {"items": items}
+        with self.stream_lock:
+            self.__dict__["_anime_cache"] = (now, result)
+        return result
+
     def api_search(self, keyword):
         with self.api_lock:
             videos = self.client.search(keyword)
@@ -1545,6 +1596,8 @@ class WebApp:
                 _send_json(handler, self.api_home())
             elif path == "/api/sections":
                 _send_json(handler, self.api_sections())
+            elif path == "/api/anime":
+                _send_json(handler, self.api_anime())
             elif path == "/api/search":
                 keyword = (query.get("q") or [""])[0].strip()
                 if not keyword:
