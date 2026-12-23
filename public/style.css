@@ -2159,3 +2159,17 @@ body.player-open .theme-fab { display: none; }
 @media (min-width: 721px) {
   .theme-fab { bottom: 22px; right: 22px; }
 }
+
+/* ---------- Film page ---------- */
+.movies-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+@media (max-width: 640px) {
+  .movies-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .movies-grid .card-title { font-size: 0.78rem; }
+  .movies-grid .card-sub { font-size: 0.68rem; }
+}

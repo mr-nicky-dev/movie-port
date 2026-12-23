@@ -9,6 +9,8 @@ const state = {
   sections: [],
   animeItems: [],
   animeShown: 30,
+  moviesItems: [],
+  moviesShown: 30,
   detail: null,
   current: null,
   hls: null,
@@ -772,6 +774,40 @@ async function showAnime() {
   }
 }
 
+function renderMovies() {
+  const items = state.moviesItems || [];
+  const shown = Math.min(state.moviesShown || 30, items.length);
+  const visible = items.slice(0, shown);
+  const rest = items.length - shown;
+  closePlayer();
+  app.innerHTML = `
+    <section class="section movies-page" style="padding-top:28px">
+      <div class="section-head">
+        <h2>Film</h2>
+        <span class="hint">${items.length} judul film pilihan</span>
+      </div>
+      ${visible.length ? `<div class="grid movies-grid">${visible.map((item, i) => cardHtml(item, i)).join("")}</div>` : `<div class="empty">Belum ada film.</div>`}
+      ${rest > 0 ? `<div class="section-more-wrap"><button class="ghost-btn section-more" type="button" data-movies-more>Muat lebih banyak (${rest})</button></div>` : ""}
+    </section>
+    <div style="height:40px"></div>
+  `;
+}
+
+async function showMovies() {
+  closePlayer();
+  app.innerHTML = loadingHtml("Memuat film...");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  try {
+    const res = await api("/api/movies");
+    state.moviesItems = res.items || [];
+    state.moviesShown = 30;
+    renderMovies();
+    setBottomActive("movies");
+  } catch (err) {
+    app.innerHTML = errorHtml(err.message || String(err));
+  }
+}
+
 async function doSearch(keyword) {
   const q = keyword.trim();
   if (!q) return;
@@ -938,6 +974,7 @@ async function openDetail(id, autoPlayEp) {
 document.getElementById("brand").addEventListener("click", () => showHome());
 document.getElementById("nav-home").addEventListener("click", () => showHome());
 document.getElementById("nav-anime").addEventListener("click", () => showAnime());
+document.getElementById("nav-movies").addEventListener("click", () => showMovies());
 document.getElementById("nav-profile").addEventListener("click", () => showProfile());
 document.getElementById("theme-fab").addEventListener("click", () => cycleTheme());
 async function showContinue() {
@@ -969,6 +1006,8 @@ document.getElementById("bottom-nav").addEventListener("click", (event) => {
     toast("Cari film atau serial");
   } else if (what === "anime") {
     showAnime();
+  } else if (what === "movies") {
+    showMovies();
   } else if (what === "continue") {
     showContinue();
   } else if (what === "theme") {
@@ -1356,6 +1395,12 @@ app.addEventListener("click", (event) => {
   if (animeMore) {
     state.animeShown = (state.animeShown || 30) + 30;
     renderAnime();
+    return;
+  }
+  const moviesMore = event.target.closest("[data-movies-more]");
+  if (moviesMore) {
+    state.moviesShown = (state.moviesShown || 30) + 30;
+    renderMovies();
     return;
   }
   const btn = event.target.closest("[data-more-section]");
