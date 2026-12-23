@@ -317,7 +317,7 @@ function postProgress(payload) {
       if (useCloud && res.status === 401) {
         saveAuth(null);
         cloudProgress = [];
-        updateAccountUI();
+        refreshProfileIfOpen();
         return null;
       }
       return res.ok ? res.json() : null;
@@ -874,6 +874,7 @@ async function openDetail(id, autoPlayEp) {
 /* ------------------------------------------------------------------ */
 document.getElementById("brand").addEventListener("click", () => showHome());
 document.getElementById("nav-home").addEventListener("click", () => showHome());
+document.getElementById("nav-profile").addEventListener("click", () => showProfile());
 async function showContinue() {
   if (state.current) closePlayer();
   if (!document.querySelector("#continue-section .continue-card")) {
@@ -906,8 +907,7 @@ document.getElementById("bottom-nav").addEventListener("click", (event) => {
   } else if (what === "theme") {
     cycleTheme();
   } else if (what === "profile") {
-    setBottomActive("profile");
-    openAuthModal();
+    showProfile();
   }
 });
 
@@ -1032,7 +1032,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Account modal + cloud sync                                          */
+/* Profile page + account login + cloud sync                          */
 /* ------------------------------------------------------------------ */
 function updateAuthModeUi() {
   if (auth) return;
@@ -1047,56 +1047,103 @@ function updateAuthModeUi() {
   if (pw) pw.autocomplete = authMode === "register" ? "new-password" : "current-password";
 }
 
-function updateAccountUI() {
-  const label = document.getElementById("account-label");
-  const accountBtn = document.getElementById("account-btn");
-  if (label && accountBtn) {
-    label.textContent = auth ? auth.username : "Masuk";
-    accountBtn.classList.toggle("logged-in", Boolean(auth));
-    accountBtn.title = auth ? `Akun: ${auth.username}` : "Masuk atau daftar";
-  }
-  const form = document.getElementById("auth-form");
-  const account = document.getElementById("auth-account");
-  const sub = document.getElementById("auth-sub");
-  const sw = document.getElementById("auth-switch");
-  const title = document.getElementById("auth-title");
-  if (!form || !account || !title || !sub || !sw) return;
-  if (auth) {
-    form.hidden = true;
-    sw.hidden = true;
-    account.hidden = false;
-    title.textContent = "Akun Saya";
-    sub.textContent = "Riwayat tontonan tersimpan di akun dan tersinkron di semua perangkat.";
-    const nameEl = document.getElementById("auth-username-label");
-    if (nameEl) nameEl.textContent = auth.username;
-  } else {
-    form.hidden = false;
-    sw.hidden = false;
-    account.hidden = true;
-    sub.textContent = "Simpan riwayat tontonan di akun. Data tetap ada walau ganti perangkat atau browser dibersihkan.";
-    updateAuthModeUi();
-  }
+function profileLoginHtml() {
+  return `
+    <section class="profile-shell">
+      <div class="profile-intro">
+        <span class="eyebrow">Akun MovieCine</span>
+        <h1 id="auth-title">Masuk</h1>
+        <p class="auth-sub" id="auth-sub">Masuk agar riwayat film yang kamu tonton tersimpan di akun. Data tetap ada walau ganti perangkat atau browser dibersihkan.</p>
+      </div>
+      <form class="auth-card profile-auth" id="auth-form" autocomplete="on">
+        <label class="auth-field">Nama pengguna
+          <input id="auth-username" name="username" autocomplete="username" maxlength="24" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label class="auth-field">Kata sandi
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required>
+        </label>
+        <p class="auth-error" id="auth-error" role="alert"></p>
+        <button class="primary-btn auth-submit" id="auth-submit" type="submit">Masuk</button>
+        <button class="auth-switch" id="auth-switch" type="button">Belum punya akun? Daftar sekarang</button>
+      </form>
+    </section>
+  `;
 }
 
-function openAuthModal() {
-  const modal = document.getElementById("auth-modal");
-  if (!modal) return;
-  const errorEl = document.getElementById("auth-error");
-  if (errorEl) errorEl.textContent = "";
-  updateAccountUI();
-  modal.hidden = false;
-  if (!auth) {
-    setTimeout(() => {
-      const input = document.getElementById("auth-username");
-      if (input) input.focus();
-    }, 30);
-  }
+function historyCardHtml(item) {
+  const pct = progressPct(item);
+  const done = Boolean(item.completed);
+  const pos = Number(item.position) || 0;
+  const dur = Number(item.duration) || 0;
+  const meta = done
+    ? `Episode ${item.episode} • Selesai ditonton`
+    : `Episode ${item.episode} • ${fmtTime(pos)}${dur > 0 ? " / " + fmtTime(dur) : ""}`;
+  return `
+    <button class="history-card" type="button" data-resume-vod="${esc(item.vod_id)}" data-resume-ep="${esc(item.episode)}">
+      <span class="history-thumb">
+        ${item.pic ? `<img src="${esc(item.pic)}" alt="${esc(item.vod_name || "")}" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ""}
+        <span class="mini-progress"><i style="width:${pct.toFixed(1)}%"></i></span>
+      </span>
+      <span class="history-info">
+        <strong>${esc(item.vod_name || "Video")}</strong>
+        <span class="history-meta">${esc(meta)}</span>
+        <span class="history-badge ${done ? "done" : ""}">${done ? "✓ Tonton ulang" : "▶ Lanjutkan"}</span>
+      </span>
+    </button>
+  `;
 }
 
-function closeAuthModal() {
-  const modal = document.getElementById("auth-modal");
-  if (modal) modal.hidden = true;
-  if (!state.current) setBottomActive("home");
+function profileAccountHtml() {
+  const items = mergeProgressRecords([]).filter((r) => r && r.vod_id && r.episode);
+  const list = items.length
+    ? `<div class="profile-history">${items.map(historyCardHtml).join("")}</div>`
+    : `<div class="history-empty">Belum ada riwayat tontonan. Tonton film atau serial, nanti progresnya muncul di sini.</div>`;
+  const initial = (auth.username || "?").slice(0, 1).toUpperCase();
+  return `
+    <section class="profile-shell">
+      <div class="profile-head">
+        <span class="eyebrow">Akun MovieCine</span>
+        <h1>Profil</h1>
+      </div>
+      <div class="profile-user-card">
+        <div class="profile-user">
+          <span class="profile-avatar">${esc(initial)}</span>
+          <div>
+            <strong>${esc(auth.username)}</strong>
+            <span>Riwayat tontonan tersimpan di akun ini</span>
+          </div>
+        </div>
+        <div class="profile-user-actions">
+          <button class="chip-btn" id="auth-sync-btn" type="button">Sinkronkan</button>
+          <button class="chip-btn" id="auth-logout-btn" type="button">Keluar</button>
+        </div>
+      </div>
+      <div class="section-head profile-history-head">
+        <h2>Riwayat Tontonan</h2>
+        <span class="hint">${items.length} judul</span>
+      </div>
+      ${list}
+    </section>
+  `;
+}
+
+function renderProfile() {
+  app.innerHTML = auth ? profileAccountHtml() : profileLoginHtml();
+  if (!auth) updateAuthModeUi();
+  setBottomActive("profile");
+}
+
+function refreshProfileIfOpen() {
+  if (document.querySelector(".profile-shell")) renderProfile();
+}
+
+async function showProfile() {
+  closePlayer();
+  renderProfile();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (auth && auth.token) {
+    syncLocalToCloud(true, false).then(refreshProfileIfOpen);
+  }
 }
 
 async function submitAuth(event) {
@@ -1122,13 +1169,11 @@ async function submitAuth(event) {
     passwordEl.value = "";
     await syncLocalToCloud(true, false);
     toast(authMode === "register" ? `Akun ${data.user.username} dibuat` : `Masuk sebagai ${data.user.username}`);
-    closeAuthModal();
-    updateAccountUI();
-    if (!state.current) showHome();
+    renderProfile();
   } catch (err) {
     if (errorEl) errorEl.textContent = err.message || "Gagal. Coba lagi.";
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
     updateAuthModeUi();
   }
 }
@@ -1145,12 +1190,15 @@ async function syncLocalToCloud(silent, rerender = true) {
     cloudProgress = res.items || [];
     cacheCloudToLocal(cloudProgress);
     if (!silent) toast("Riwayat tontonan tersinkron");
-    if (rerender && !state.current) showHome();
+    if (rerender) {
+      if (document.querySelector(".profile-shell")) renderProfile();
+      else if (!state.current) showHome();
+    }
   } catch (err) {
     if (err.status === 401) {
       saveAuth(null);
       cloudProgress = [];
-      updateAccountUI();
+      refreshProfileIfOpen();
       if (!silent) toast("Sesi berakhir. Silakan masuk lagi.");
     } else if (!silent) {
       toast(err.message || "Gagal sinkron");
@@ -1168,38 +1216,32 @@ async function logoutAuth() {
   }
   saveAuth(null);
   cloudProgress = [];
-  updateAccountUI();
+  authMode = "login";
   toast("Kamu sudah keluar");
-  if (!state.current) showHome();
+  if (document.querySelector(".profile-shell")) renderProfile();
+  else if (!state.current) showHome();
 }
 
-const accountBtnEl = document.getElementById("account-btn");
-if (accountBtnEl) accountBtnEl.addEventListener("click", openAuthModal);
-const authModalEl = document.getElementById("auth-modal");
-if (authModalEl) {
-  authModalEl.addEventListener("click", (event) => {
-    if (event.target.closest("[data-auth-close]")) closeAuthModal();
-  });
-  const authForm = document.getElementById("auth-form");
-  if (authForm) authForm.addEventListener("submit", submitAuth);
-  const authSwitch = document.getElementById("auth-switch");
-  if (authSwitch) {
-    authSwitch.addEventListener("click", () => {
-      authMode = authMode === "register" ? "login" : "register";
-      const errorEl = document.getElementById("auth-error");
-      if (errorEl) errorEl.textContent = "";
-      updateAuthModeUi();
-      updateAccountUI();
-    });
+/* Delegated events for the dynamically rendered profile page. */
+app.addEventListener("submit", (event) => {
+  if (event.target && event.target.id === "auth-form") submitAuth(event);
+});
+app.addEventListener("click", (event) => {
+  if (event.target.closest("#auth-switch")) {
+    authMode = authMode === "register" ? "login" : "register";
+    const errorEl = document.getElementById("auth-error");
+    if (errorEl) errorEl.textContent = "";
+    updateAuthModeUi();
+    return;
   }
-  const logoutBtn = document.getElementById("auth-logout-btn");
-  if (logoutBtn) logoutBtn.addEventListener("click", logoutAuth);
-  const syncBtn = document.getElementById("auth-sync-btn");
-  if (syncBtn) syncBtn.addEventListener("click", () => syncLocalToCloud(false));
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !authModalEl.hidden) closeAuthModal();
-  });
-}
+  if (event.target.closest("#auth-logout-btn")) {
+    logoutAuth();
+    return;
+  }
+  if (event.target.closest("#auth-sync-btn")) {
+    syncLocalToCloud(false);
+  }
+});
 
 async function boot() {
   if (auth && auth.token) {
@@ -1216,7 +1258,6 @@ async function boot() {
       }
     }
   }
-  updateAccountUI();
   showHome();
 }
 
