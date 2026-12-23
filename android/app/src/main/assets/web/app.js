@@ -1,0 +1,870 @@
+/* MovieCine streaming UI: catalog, watch progress, HLS player, Indonesian subtitles. */
+const app = document.getElementById("app");
+const toastEl = document.getElementById("toast");
+const searchForm = document.getElementById("search-form");
+const searchInput = document.getElementById("search-input");
+
+const state = {
+  home: null,
+  detail: null,
+  current: null,
+  hls: null,
+  lastPayload: null,
+};
+
+const THEMES = [
+  { id: "default", name: "Merah" },
+  { id: "ocean", name: "Biru" },
+  { id: "emerald", name: "Hijau" },
+  { id: "violet", name: "Ungu" },
+  { id: "amber", name: "Amber" },
+];
+
+function applyTheme(id) {
+  if (!THEMES.some((t) => t.id === id)) id = "default";
+  document.documentElement.setAttribute("data-theme", id);
+  try { localStorage.setItem("moviecine-theme", id); } catch (_) { /* ignore */ }
+  document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-theme-pick") === id);
+  });
+}
+
+function themeName(id) {
+  const item = THEMES.find((t) => t.id === id);
+  return item ? item.name : "Merah";
+}
+
+function cycleTheme() {
+  const current = document.documentElement.getAttribute("data-theme") || "default";
+  const idx = THEMES.findIndex((t) => t.id === current);
+  const next = THEMES[(idx + 1) % THEMES.length];
+  applyTheme(next.id);
+  toast(`Tema: ${next.name}`);
+}
+
+let toastTimer = null;
+function toast(message) {
+  toastEl.textContent = message;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
+}
+
+function setBottomActive(tab) {
+  document.querySelectorAll(".bottom-item").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-bottom") === tab);
+  });
+}
+
+function esc(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fmtTime(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  }
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (_) {
+    data = {};
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `Permintaan gagal (${res.status})`);
+  }
+  return data;
+}
+
+function loadingHtml(text) {
+  return `<div class="loading">${esc(text)}</div>`;
+}
+
+function errorHtml(message) {
+  return `<div class="error-box"><strong>Terjadi kesalahan</strong>${esc(message)}</div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Progress helpers                                                    */
+/* ------------------------------------------------------------------ */
+function progressPct(progress) {
+  if (!progress || !progress.duration || progress.duration <= 0) return 0;
+  return Math.max(0, Math.min(100, (progress.position / progress.duration) * 100));
+}
+
+function buildProgressPayload(completed) {
+  const cur = state.current;
+  if (!cur) return null;
+  const video = cur.video;
+  const duration =
+    video && isFinite(video.duration) && video.duration > 0
+      ? video.duration
+      : cur.ep.duration_seconds || (cur.ep.progress && cur.ep.progress.duration) || 0;
+  const position = video ? Number(video.currentTime) || 0 : 0;
+  return {
+    vod_id: cur.detail.id,
+    episode: cur.ep.episode,
+    position,
+    duration,
+    completed: Boolean(completed),
+    vod_name: cur.detail.name,
+    pic: cur.detail.pic,
+    episode_title: cur.ep.title,
+  };
+}
+
+const PROGRESS_STORE_KEY = "moviecine-progress";
+
+function loadLocalProgress() {
+  try {
+    const data = JSON.parse(localStorage.getItem(PROGRESS_STORE_KEY) || "{}");
+    return data && typeof data === "object" ? data : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function localProgressKey(vodId, episode) {
+  return `${vodId}:${Number(episode)}`;
+}
+
+/* Progress also lives in the browser, so it survives server restarts and
+   serverless deployments where the server filesystem is temporary. */
+function saveLocalProgress(payload) {
+  if (!payload || !payload.vod_id || !payload.episode) return;
+  try {
+    const all = loadLocalProgress();
+    const key = localProgressKey(payload.vod_id, payload.episode);
+    const old = all[key] || {};
+    const duration = Number(payload.duration) || Number(old.duration) || 0;
+    let position = Math.max(0, Number(payload.position) || 0);
+    if (position > duration && duration > 0) position = duration;
+    const completed =
+      Boolean(payload.completed) || (duration > 0 && position >= Math.max(0, duration - 20));
+    const rec = {
+      ...old,
+      vod_id: String(payload.vod_id),
+      episode: Number(payload.episode),
+      position: Math.round(position * 100) / 100,
+      duration: Math.round(duration * 100) / 100,
+      completed,
+      updated: Math.floor(Date.now() / 1000),
+    };
+    for (const field of ["vod_name", "pic", "episode_title"]) {
+      if (payload[field] != null) rec[field] = String(payload[field]);
+    }
+    all[key] = rec;
+    const records = Object.values(all)
+      .sort((a, b) => (b.updated || 0) - (a.updated || 0))
+      .slice(0, 100);
+    const trimmed = {};
+    records.forEach((r) => {
+      trimmed[localProgressKey(r.vod_id, r.episode)] = r;
+    });
+    localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(trimmed));
+  } catch (_) { /* ignore */ }
+}
+
+function mergeProgressRecords(serverItems) {
+  const merged = {};
+  (serverItems || []).forEach((r) => {
+    if (r && r.vod_id && r.episode) {
+      merged[localProgressKey(r.vod_id, r.episode)] = r;
+    }
+  });
+  Object.values(loadLocalProgress()).forEach((r) => {
+    if (!r || !r.vod_id || !r.episode) return;
+    const key = localProgressKey(r.vod_id, r.episode);
+    const cur = merged[key];
+    if (!cur || (r.updated || 0) > (cur.updated || 0)) merged[key] = r;
+  });
+  return Object.values(merged).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+}
+
+function postProgress(payload) {
+  if (!payload || (!payload.position && !payload.completed)) return;
+  state.lastPayload = payload;
+  saveLocalProgress(payload);
+  fetch("/api/progress", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((record) => {
+      if (!record) return;
+      if (state.current && String(record.vod_id) === String(state.current.detail.id) &&
+          Number(record.episode) === Number(state.current.ep.episode)) {
+        state.current.ep.progress = record;
+      }
+      if (state.detail && String(state.detail.id) === String(record.vod_id)) {
+        const ep = state.detail.episodes.find((e) => e.episode === Number(record.episode));
+        if (ep) ep.progress = record;
+      }
+    })
+    .catch(() => {});
+}
+
+function saveCurrentProgress(completed = false) {
+  if (!state.current) return;
+  postProgress(buildProgressPayload(completed));
+}
+
+/* ------------------------------------------------------------------ */
+/* Player                                                              */
+/* ------------------------------------------------------------------ */
+function closePlayer() {
+  document.body.classList.remove("player-open");
+  if (state.current) {
+    const payload = buildProgressPayload(false);
+    if (payload && payload.position > 1) postProgress(payload);
+    try {
+      state.current.video.pause();
+    } catch (_) { /* ignore */ }
+    try {
+      state.current.video.removeAttribute("src");
+      state.current.video.load();
+    } catch (_) { /* ignore */ }
+  }
+  if (state.hls) {
+    try { state.hls.destroy(); } catch (_) { /* ignore */ }
+    state.hls = null;
+  }
+  state.current = null;
+}
+
+function setSubtitleMode(enabled) {
+  const cur = state.current;
+  if (!cur) return;
+  cur.subEnabled = enabled;
+  const tracks = cur.video.textTracks;
+  for (let i = 0; i < tracks.length; i++) {
+    tracks[i].mode = enabled ? "showing" : "hidden";
+  }
+  const btn = document.getElementById("sub-toggle");
+  if (btn) {
+    btn.classList.toggle("active", enabled);
+    btn.textContent = enabled ? "Sub Indo: Aktif" : "Sub Indo: Mati";
+  }
+}
+
+function toggleSubtitle() {
+  if (!state.current) return;
+  if (!state.current.ep.subtitle) return;
+  setSubtitleMode(!state.current.subEnabled);
+  toast(state.current.subEnabled ? "Subtitle Indonesia aktif" : "Subtitle Indonesia dimatikan");
+}
+
+function openPlayer(detail, ep) {
+  closePlayer();
+  state.detail = detail;
+  const idx = detail.episodes.findIndex((e) => e.episode === ep.episode);
+  const nextEp = idx >= 0 && idx + 1 < detail.episodes.length ? detail.episodes[idx + 1] : null;
+  const saved = ep.progress || null;
+  const resumeAt =
+    saved && !saved.completed && saved.position > 5 ? Number(saved.position) || 0 : 0;
+  const totalDuration = ep.duration_seconds || (saved && saved.duration) || 0;
+  const initialPct = totalDuration > 0 ? Math.min(100, (resumeAt / totalDuration) * 100) : 0;
+  const epTitle = ep.title && String(ep.title) !== String(ep.episode) ? ` • ${esc(ep.title)}` : "";
+
+  document.body.classList.add("player-open");
+  window.scrollTo(0, 0);
+  app.innerHTML = `
+    <section class="player-view">
+      <div class="player-ambient" style="background-image:url('${esc(detail.pic)}')"></div>
+      <div class="player-content">
+        <div class="player-top">
+          <button class="ghost-btn player-back" type="button" data-action="back-detail">← Kembali</button>
+          <div class="player-heading">
+            ${detail.pic ? `<img class="player-thumb" src="${esc(detail.pic)}" alt="" onerror="this.style.display='none'">` : ""}
+            <div class="player-title">
+              <strong>${esc(detail.name)}</strong>
+              <span>Episode ${ep.episode}${epTitle}${ep.duration ? " • " + esc(ep.duration) : ""}</span>
+            </div>
+          </div>
+          <div class="player-tools">
+            <button class="chip-btn theme-cycle-btn" type="button" data-action="theme-cycle" title="Ganti tema warna">🎨 Tema</button>
+            ${ep.subtitle ? `<button class="chip-btn active" id="sub-toggle" type="button" data-action="toggle-sub">Sub Indo: Aktif</button>` : ""}
+            ${nextEp ? `<button class="chip-btn next-chip" type="button" data-action="next-ep">Episode Berikutnya →</button>` : ""}
+          </div>
+        </div>
+
+        <div class="video-shell">
+          <div class="video-frame">
+            <div class="video-badges">
+              <span class="on-air-badge"><i></i> Sedang Diputar</span>
+              ${ep.subtitle ? `<span class="quality-badge">SUB INDO</span>` : ""}
+            </div>
+            <video id="video" controls playsinline preload="metadata">
+              ${ep.subtitle ? `<track kind="subtitles" src="${esc(ep.subtitle)}" srclang="id" label="Bahasa Indonesia" default>` : ""}
+            </video>
+            <div id="video-status" class="video-status">
+              <span class="spinner"></span>
+              <span id="video-status-text">Memuat stream...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="player-dock">
+          <div class="dock-main">
+            <div class="dock-head">
+              <div>
+                <span class="eyebrow">Episode ${ep.episode}</span>
+                <h2>${esc(detail.name)}${epTitle ? ` <span>${epTitle}</span>` : ""}</h2>
+              </div>
+              <div class="dock-status"><span class="save-dot"></span> Progres tersimpan otomatis</div>
+            </div>
+            <div class="watch-bar">
+              <div class="watch-track"><i id="watch-fill" style="width:${initialPct.toFixed(1)}%"></i></div>
+              <span id="watch-time">${fmtTime(resumeAt)} / ${fmtTime(totalDuration)}</span>
+            </div>
+            <p class="dock-note">${ep.subtitle ? "Subtitle Bahasa Indonesia aktif. " : "Subtitle Indonesia belum tersedia untuk episode ini. "}Gunakan tombol 🎨 Tema untuk mengganti warna aplikasi saat menonton.</p>
+          </div>
+          ${nextEp ? `
+            <button class="next-card" type="button" data-action="next-ep">
+              <span class="next-label">Berikutnya</span>
+              <strong>Episode ${nextEp.episode}${nextEp.title && String(nextEp.title) !== String(nextEp.episode) ? " • " + esc(nextEp.title) : ""}</strong>
+              <span>${esc(nextEp.duration || "")}</span>
+              <span class="next-play">▶ Putar</span>
+            </button>
+          ` : ""}
+        </div>
+      </div>
+    </section>
+  `;
+
+  const video = document.getElementById("video");
+  video.muted = false;
+  video.volume = 1;
+  const status = document.getElementById("video-status");
+  const statusText = document.getElementById("video-status-text");
+  const watchFill = document.getElementById("watch-fill");
+  const watchTime = document.getElementById("watch-time");
+  state.current = {
+    detail,
+    ep,
+    video,
+    hls: null,
+    resumeAt,
+    subEnabled: Boolean(ep.subtitle),
+    lastSavedAt: 0,
+    lastTime: 0,
+  };
+
+  const hideStatus = () => {
+    status.classList.add("hidden");
+  };
+  const showStatus = (text) => {
+    statusText.textContent = text;
+    status.classList.remove("hidden");
+  };
+  const updateWatchUi = () => {
+    if (!state.current || state.current.video !== video) return;
+    const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : totalDuration;
+    const pct = dur > 0 ? Math.min(100, (video.currentTime / dur) * 100) : 0;
+    if (watchFill) watchFill.style.width = pct.toFixed(2) + "%";
+    if (watchTime) watchTime.textContent = `${fmtTime(video.currentTime)} / ${fmtTime(dur)}`;
+  };
+
+  const onReady = () => {
+    if (!state.current || state.current.video !== video) return;
+    if (resumeAt > 5) {
+      try {
+        video.currentTime = resumeAt;
+        showStatus(`Melanjutkan dari ${fmtTime(resumeAt)}...`);
+        setTimeout(hideStatus, 1800);
+        toast(`Melanjutkan dari ${fmtTime(resumeAt)}`);
+      } catch (_) { /* ignore */ }
+    } else {
+      hideStatus();
+    }
+    setSubtitleMode(Boolean(ep.subtitle));
+    updateWatchUi();
+    video.play().catch(() => {
+      /* Autoplay may need a click on the video controls. */
+      showStatus("Tekan tombol play untuk mulai");
+    });
+  };
+
+  if (window.Hls && window.Hls.isSupported()) {
+    const hls = new window.Hls({
+      maxBufferLength: 30,
+      backBufferLength: 30,
+      startPosition: resumeAt > 5 ? resumeAt : -1,
+    });
+    state.hls = hls;
+    state.current.hls = hls;
+    hls.loadSource(ep.stream);
+    hls.attachMedia(video);
+    hls.on(window.Hls.Events.MANIFEST_PARSED, onReady);
+    hls.on(window.Hls.Events.ERROR, (_, data) => {
+      if (!data || !data.fatal) return;
+      if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+        showStatus("Stream terputus, mencoba lagi...");
+        try { hls.startLoad(); } catch (_) { /* ignore */ }
+      } else {
+        showStatus("Stream gagal dimuat. Coba lagi.");
+        try { hls.destroy(); } catch (_) { /* ignore */ }
+      }
+    });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = ep.stream;
+    video.addEventListener("loadedmetadata", onReady, { once: true });
+  } else {
+    showStatus("Browser ini tidak mendukung pemutar HLS.");
+  }
+
+  video.addEventListener("timeupdate", () => {
+    if (!state.current || state.current.video !== video) return;
+    state.current.lastTime = video.currentTime;
+    updateWatchUi();
+    if (video.currentTime - state.current.lastSavedAt >= 5) {
+      state.current.lastSavedAt = video.currentTime;
+      saveCurrentProgress(false);
+    }
+  });
+  video.addEventListener("pause", () => {
+    if (state.current && state.current.video === video) {
+      saveCurrentProgress(false);
+      updateWatchUi();
+    }
+  });
+  video.addEventListener("ended", () => {
+    if (state.current && state.current.video === video) {
+      saveCurrentProgress(true);
+      updateWatchUi();
+      toast("Episode selesai");
+    }
+  });
+  video.addEventListener("error", () => {
+    if (state.current && state.current.video === video) {
+      showStatus("Terjadi kesalahan saat memutar video.");
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Views                                                               */
+/* ------------------------------------------------------------------ */
+function setView(_name) {
+  /* Reserved for future hash routing. */
+}
+
+function cardHtml(item) {
+  return `
+    <button class="card" type="button" data-detail="${esc(item.id)}">
+      <div class="card-poster">
+        ${item.pic ? `<img src="${esc(item.pic)}" alt="${esc(item.name)}" loading="lazy" onerror="this.style.display='none'">` : "🎬"}
+      </div>
+      <div class="card-title">${esc(item.name)}</div>
+      <div class="card-sub">${esc(item.year || "Film / Serial")}</div>
+    </button>
+  `;
+}
+
+function gridHtml(items) {
+  if (!items || !items.length) {
+    return `<div class="empty">Tidak ada hasil.</div>`;
+  }
+  return `<div class="grid">${items.map(cardHtml).join("")}</div>`;
+}
+
+function continueCardHtml(item) {
+  const pct = progressPct(item);
+  const remaining = Math.max(0, (Number(item.duration) || 0) - (Number(item.position) || 0));
+  const epLabel = `Episode ${item.episode}${remaining > 0 ? " • sisa " + fmtTime(remaining) : ""}`;
+  return `
+    <button class="continue-card" type="button" data-resume-vod="${esc(item.vod_id)}" data-resume-ep="${esc(item.episode)}">
+      <div class="continue-thumb">
+        ${item.pic ? `<img src="${esc(item.pic)}" alt="${esc(item.vod_name || "")}" loading="lazy" onerror="this.style.display='none'">` : ""}
+        <span class="play-badge">▶</span>
+        <div class="mini-progress"><i style="width:${pct.toFixed(1)}%"></i></div>
+      </div>
+      <div class="continue-info">
+        <strong>${esc(item.vod_name || "Video")}</strong>
+        <span>${esc(epLabel)}</span>
+      </div>
+    </button>
+  `;
+}
+
+function renderHome(home) {
+  const featured = home.featured;
+  const continueItems = (home.continue || []).filter(
+    (item) => !item.completed && Number(item.position) > 5
+  );
+  const hot = home.hot || [];
+  const channels = home.channels || [];
+
+  const heroHtml = featured
+    ? `
+      <section class="hero">
+        <div class="hero-bg" style="background-image:url('${esc(featured.pic)}')"></div>
+        <div class="hero-content">
+          <span class="eyebrow">Sedang Populer</span>
+          <h1>${esc(featured.name)}</h1>
+          <div class="hero-meta">
+            ${featured.year ? `<span>${esc(featured.year)}</span><span class="dot">•</span>` : ""}
+            <span>Film & Serial</span><span class="dot">•</span><span>Subtitle Indonesia tersedia di episode tertentu</span>
+          </div>
+          <p>Nonton langsung di browser. Progres tontonan tersimpan otomatis, jadi kamu bisa lanjut dari posisi terakhir kapan saja.</p>
+          <div class="btn-row">
+            <button class="primary-btn" type="button" data-detail="${esc(featured.id)}">▶ Lihat & Tonton</button>
+          </div>
+        </div>
+      </section>
+    `
+    : "";
+
+  const continueHtml = continueItems.length
+    ? `
+      <section class="section" id="continue-section">
+        <div class="section-head">
+          <h2>Lanjutkan Menonton</h2>
+          <span class="hint">${continueItems.length} judul</span>
+        </div>
+        <div class="continue-row">${continueItems.map(continueCardHtml).join("")}</div>
+      </section>
+    `
+    : "";
+
+  const channelsHtml = channels.length
+    ? `
+      <section class="section">
+        <div class="section-head"><h2>Jelajahi Kategori</h2></div>
+        <div class="chips">
+          ${channels.map((ch) => `<button class="channel-chip" type="button" data-channel="${esc(ch.id)}" data-channel-name="${esc(ch.name)}">${esc(ch.name)}</button>`).join("")}
+        </div>
+      </section>
+    `
+    : "";
+
+  app.innerHTML = `
+    ${heroHtml}
+    ${continueHtml}
+    <section class="section">
+      <div class="section-head">
+        <h2>Trending Sekarang</h2>
+        <span class="hint">Cari judul lain lewat kolom pencarian di atas</span>
+      </div>
+      ${gridHtml(hot)}
+    </section>
+    ${channelsHtml}
+    <div style="height:40px"></div>
+  `;
+}
+
+async function showHome() {
+  closePlayer();
+  app.innerHTML = loadingHtml("Memuat katalog...");
+  try {
+    const home = await api("/api/home");
+    home.continue = mergeProgressRecords(home.continue);
+    state.home = home;
+    renderHome(home);
+    setBottomActive("home");
+  } catch (err) {
+    app.innerHTML = errorHtml(err.message || String(err));
+  }
+}
+
+async function doSearch(keyword) {
+  const q = keyword.trim();
+  if (!q) return;
+  closePlayer();
+  searchInput.value = q;
+  app.innerHTML = loadingHtml(`Mencari "${q}"...`);
+  try {
+    const res = await api("/api/search?q=" + encodeURIComponent(q));
+    const items = res.items || [];
+    app.innerHTML = `
+      <section class="section" style="padding-top:34px">
+        <div class="section-head">
+          <h2>Hasil untuk "${esc(q)}"</h2>
+          <span class="hint">${items.length} judul</span>
+        </div>
+        ${gridHtml(items)}
+      </section>
+    `;
+    setBottomActive("search");
+  } catch (err) {
+    app.innerHTML = errorHtml(err.message || String(err));
+  }
+}
+
+async function openChannel(id, name) {
+  closePlayer();
+  app.innerHTML = loadingHtml(`Memuat ${name}...`);
+  try {
+    const res = await api("/api/channel?id=" + encodeURIComponent(id));
+    app.innerHTML = `
+      <section class="section" style="padding-top:34px">
+        <div class="btn-row" style="margin-bottom:18px">
+          <button class="ghost-btn" type="button" data-action="home">← Beranda</button>
+        </div>
+        <div class="section-head">
+          <h2>${esc(name)}</h2>
+          <span class="hint">${(res.items || []).length} judul</span>
+        </div>
+        ${gridHtml(res.items || [])}
+      </section>
+    `;
+    setBottomActive("home");
+  } catch (err) {
+    app.innerHTML = errorHtml(err.message || String(err));
+  }
+}
+
+function episodeStatus(progress) {
+  if (!progress) return "Belum ditonton";
+  if (progress.completed) return "Selesai";
+  if (Number(progress.position) > 5) return `Lanjutkan • ${fmtTime(progress.position)} / ${fmtTime(progress.duration)}`;
+  return "Belum ditonton";
+}
+
+function renderDetail(d, autoPlayEp) {
+  const episodes = d.episodes || [];
+  const resumeEp = episodes.find((e) => e.progress && !e.progress.completed && Number(e.progress.position) > 5);
+  const firstWatch = resumeEp || episodes[0] || null;
+  const mainLabel = resumeEp
+    ? `▶ Lanjutkan Episode ${resumeEp.episode} • ${fmtTime(resumeEp.progress.position)}`
+    : `▶ Tonton Episode ${firstWatch ? firstWatch.episode : 1}`;
+
+  const seriesHtml = (d.series || []).length > 1
+    ? `<div class="chips" style="margin-bottom:16px">
+        ${d.series.map((s) => `
+          <button class="season-pill ${String(s.id) === String(d.id) ? "active" : ""}" type="button" data-detail="${esc(s.id)}">
+            ${esc(s.name)}
+          </button>`).join("")}
+      </div>`
+    : "";
+
+  const epHtml = episodes.map((ep) => {
+    const pct = progressPct(ep.progress);
+    const label = ep.title && String(ep.title) !== String(ep.episode)
+      ? `Episode ${ep.episode} • ${esc(ep.title)}`
+      : `Episode ${ep.episode}`;
+    return `
+      <button class="episode-card" type="button" data-episode="${esc(ep.episode)}">
+        <span class="episode-number">${esc(ep.episode)}</span>
+        <span class="episode-body">
+          <span class="episode-title-row">
+            <strong>${label}</strong>
+            ${ep.subtitle ? `<span class="sub-badge">SUB INDO</span>` : ""}
+          </span>
+          <span class="episode-meta">
+            <span>${esc(ep.duration || "Durasi tidak diketahui")}</span>
+            <span>•</span>
+            <span>${esc(episodeStatus(ep.progress))}</span>
+          </span>
+          ${pct > 0 ? `<span class="episode-progress" style="display:block"><i style="width:${pct.toFixed(1)}%"></i></span>` : ""}
+        </span>
+        <span class="episode-play">▶</span>
+      </button>
+    `;
+  }).join("");
+
+  app.innerHTML = `
+    <section class="detail-hero">
+      <div class="detail-backdrop" style="background-image:url('${esc(d.pic)}')"></div>
+      <div class="detail-inner">
+        <button class="ghost-btn" type="button" data-action="home">← Beranda</button>
+        <div class="detail-main">
+          <img class="detail-poster" src="${esc(d.pic)}" alt="${esc(d.name)}" onerror="this.style.visibility='hidden'">
+          <div class="detail-info">
+            <h1>${esc(d.name)}</h1>
+            <div class="detail-meta">
+              ${d.rating ? `<span class="score">★ ${esc(d.rating)}</span>` : ""}
+              ${d.year ? `<span>${esc(d.year)}</span>` : ""}
+              ${d.tag ? `<span class="tag-pill">${esc(d.tag)}</span>` : ""}
+              <span class="tag-pill">${episodes.length} episode</span>
+            </div>
+            ${d.blurb ? `<p class="blurb">${esc(d.blurb)}</p>` : ""}
+            ${d.actor ? `<div class="cast-line">Pemain: ${esc(d.actor)}</div>` : ""}
+            ${seriesHtml}
+            <div class="detail-actions">
+              ${firstWatch ? `<button class="primary-btn" type="button" data-episode="${esc(firstWatch.episode)}">${esc(mainLabel)}</button>` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="episodes-wrap">
+      <h2>Daftar Episode <span>(${episodes.length})</span></h2>
+      <div class="episode-list">
+        ${epHtml || `<div class="empty">Episode belum tersedia.</div>`}
+      </div>
+    </section>
+  `;
+
+  if (autoPlayEp) {
+    const ep = episodes.find((e) => Number(e.episode) === Number(autoPlayEp));
+    if (ep) openPlayer(d, ep);
+  }
+}
+
+async function openDetail(id, autoPlayEp) {
+  closePlayer();
+  app.innerHTML = loadingHtml("Memuat detail film...");
+  try {
+    const d = await api("/api/detail?id=" + encodeURIComponent(id));
+    const local = loadLocalProgress();
+    (d.episodes || []).forEach((ep) => {
+      const saved = local[localProgressKey(d.id, ep.episode)];
+      if (saved && (!ep.progress || (saved.updated || 0) > (ep.progress.updated || 0))) {
+        ep.progress = saved;
+      }
+    });
+    state.detail = d;
+    renderDetail(d, autoPlayEp);
+    setBottomActive("home");
+  } catch (err) {
+    app.innerHTML = errorHtml(err.message || String(err));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Event wiring                                                        */
+/* ------------------------------------------------------------------ */
+document.getElementById("brand").addEventListener("click", () => showHome());
+document.getElementById("nav-home").addEventListener("click", () => showHome());
+async function showContinue() {
+  if (state.current) closePlayer();
+  if (!document.querySelector("#continue-section .continue-card")) {
+    await showHome();
+  }
+  const target = document.querySelector("#continue-section");
+  if (target) {
+    setBottomActive("home");
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    toast("Lanjutkan menonton");
+  } else {
+    setBottomActive("home");
+    toast("Belum ada riwayat tonton");
+  }
+}
+
+document.getElementById("bottom-nav").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-bottom]");
+  if (!btn) return;
+  const what = btn.getAttribute("data-bottom");
+  if (what === "home") {
+    showHome();
+  } else if (what === "search") {
+    setBottomActive("search");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    searchInput.focus();
+    toast("Cari film atau serial");
+  } else if (what === "continue") {
+    showContinue();
+  } else if (what === "theme") {
+    cycleTheme();
+  }
+});
+
+document.getElementById("theme-dots").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-theme-pick]");
+  if (!btn) return;
+  const id = btn.getAttribute("data-theme-pick");
+  applyTheme(id);
+  toast(`Tema: ${themeName(id)}`);
+});
+searchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  doSearch(searchInput.value);
+});
+
+app.addEventListener("click", (event) => {
+  const el = event.target.closest(
+    "[data-detail],[data-resume-vod],[data-episode],[data-season],[data-channel],[data-action]"
+  );
+  if (!el) return;
+
+  const action = el.getAttribute("data-action");
+  if (action === "home") {
+    showHome();
+    return;
+  }
+  if (action === "back-detail") {
+    if (!state.current) return;
+    const vodId = state.current.detail.id;
+    closePlayer();
+    openDetail(vodId);
+    return;
+  }
+  if (action === "toggle-sub") {
+    toggleSubtitle();
+    return;
+  }
+  if (action === "theme-cycle") {
+    cycleTheme();
+    return;
+  }
+  if (action === "next-ep") {
+    if (!state.current || !state.detail) return;
+    const cur = state.current;
+    const idx = state.detail.episodes.findIndex((e) => e.episode === cur.ep.episode);
+    const next = idx >= 0 ? state.detail.episodes[idx + 1] : null;
+    if (next) openPlayer(state.detail, next);
+    return;
+  }
+
+  if (el.hasAttribute("data-resume-vod")) {
+    openDetail(el.getAttribute("data-resume-vod"), el.getAttribute("data-resume-ep"));
+    return;
+  }
+  if (el.hasAttribute("data-channel")) {
+    openChannel(el.getAttribute("data-channel"), el.getAttribute("data-channel-name") || "Kategori");
+    return;
+  }
+  if (el.hasAttribute("data-episode")) {
+    if (!state.detail) return;
+    const epNum = Number(el.getAttribute("data-episode"));
+    const ep = state.detail.episodes.find((e) => Number(e.episode) === epNum);
+    if (ep) openPlayer(state.detail, ep);
+    return;
+  }
+  if (el.hasAttribute("data-detail")) {
+    openDetail(el.getAttribute("data-detail"));
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && state.current) {
+    const cur = state.current;
+    if (cur.video && !cur.video.paused) saveCurrentProgress(false);
+  }
+});
+
+window.addEventListener("beforeunload", () => {
+  if (!state.current) return;
+  const payload = buildProgressPayload(false);
+  if (!payload || payload.position <= 1) return;
+  saveLocalProgress(payload);
+  const body = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  try {
+    navigator.sendBeacon("/api/progress", body);
+  } catch (_) {
+    /* ignore */
+  }
+});
+
+let savedTheme = "default";
+try { savedTheme = localStorage.getItem("moviecine-theme") || "default"; } catch (_) { /* ignore */ }
+applyTheme(savedTheme);
+showHome();

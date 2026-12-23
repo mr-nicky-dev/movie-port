@@ -3,22 +3,27 @@ package com.mrnickydev.moviecine;
 import android.content.Context;
 import android.util.Base64;
 
-import java.io.BufferedReader;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Small local HTTP proxy for HLS playlists/segments and subtitles. */
+/** Local HTTP server for the web UI, API JSON, HLS proxy and subtitles. */
 public final class LocalProxy {
     private static volatile int port = 0;
     private static volatile String wsKey = null;
@@ -28,6 +33,7 @@ public final class LocalProxy {
         int status;
         byte[] body;
         String contentRange;
+        String contentType;
     }
 
     private LocalProxy() {}
@@ -127,6 +133,7 @@ public final class LocalProxy {
         r.body = is == null ? new byte[0] : ApiClient.readAll(is);
         if (is != null) is.close();
         r.contentRange = c.getHeaderField("Content-Range");
+        r.contentType = c.getContentType();
         c.disconnect();
         return r;
     }
@@ -134,7 +141,9 @@ public final class LocalProxy {
     private static String reason(int status) {
         switch (status) {
             case 200: return "OK";
+            case 204: return "No Content";
             case 206: return "Partial Content";
+            case 400: return "Bad Request";
             case 403: return "Forbidden";
             case 404: return "Not Found";
             case 502: return "Bad Gateway";
@@ -156,6 +165,21 @@ public final class LocalProxy {
         out.flush();
     }
 
+    private static void respondJson(OutputStream out, JSONObject obj, int status, boolean head)
+            throws IOException {
+        respond(out, status, "application/json; charset=utf-8",
+                "Cache-Control: no-store\r\n", obj.toString().getBytes(StandardCharsets.UTF_8), head);
+    }
+
+    private static byte[] loadAsset(String name) {
+        if (appCtx == null) return null;
+        try (InputStream in = appCtx.getAssets().open(name)) {
+            return ApiClient.readAll(in);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static byte[] loadSrt(String vod, int episode) {
         if (appCtx == null) return null;
         String path;
@@ -164,11 +188,7 @@ public final class LocalProxy {
         } else {
             path = String.format(Locale.US, "subtitles/%s/E%02d.srt", vod, episode);
         }
-        try (InputStream in = appCtx.getAssets().open(path)) {
-            return ApiClient.readAll(in);
-        } catch (Exception e) {
-            return null;
-        }
+        return loadAsset(path);
     }
 
     public static String srtToVtt(String text) {
@@ -180,18 +200,175 @@ public final class LocalProxy {
         return "WEBVTT\n\n" + text.trim() + "\n";
     }
 
+    private static String readHeaderLine(InputStream in) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int b;
+        boolean any = false;
+        while ((b = in.read()) != -1) {
+            any = true;
+            if (b == '\n') break;
+            if (b != '\r') buf.write(b);
+        }
+        if (!any) return null;
+        return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, String> parseQuery(String query) {
+        Map<String, String> out = new HashMap<>();
+        if (query == null || query.isEmpty()) return out;
+        String[] pairs = query.split("&");
+        for (String pair : pairs) {
+            int eq = pair.indexOf('=');
+            try {
+                String k = eq >= 0 ? pair.substring(0, eq) : pair;
+                String v = eq >= 0 ? pair.substring(eq + 1) : "";
+                k = URLDecoder.decode(k, "UTF-8");
+                v = URLDecoder.decode(v, "UTF-8");
+                out.put(k, v);
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // JSON views for the web frontend
+    // ------------------------------------------------------------------
+    private static String picUrl(String pic) {
+        if (pic == null || pic.isEmpty()) return "";
+        try {
+            return "/api/image?url=" + URLEncoder.encode(pic, "UTF-8");
+        } catch (Exception e) {
+            return pic;
+        }
+    }
+
+    private static JSONObject videoJson(ApiClient.VideoItem v) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", v.id);
+            o.put("name", v.name);
+            o.put("year", v.year);
+            o.put("pic", picUrl(v.pic));
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private static JSONArray videosJson(List<ApiClient.VideoItem> items) {
+        JSONArray arr = new JSONArray();
+        if (items != null) {
+            for (ApiClient.VideoItem v : items) arr.put(videoJson(v));
+        }
+        return arr;
+    }
+
+    private static JSONObject progressJson(ProgressStore.Record r) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("vod_id", r.vodId);
+            o.put("episode", r.episode);
+            o.put("position", r.position);
+            o.put("duration", r.duration);
+            o.put("completed", r.completed);
+            o.put("updated", r.updated);
+            o.put("vod_name", r.vodName);
+            o.put("pic", r.pic);
+            o.put("episode_title", r.episodeTitle);
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private static JSONArray progressArray(List<ProgressStore.Record> items) {
+        JSONArray arr = new JSONArray();
+        if (items != null) {
+            for (ProgressStore.Record r : items) arr.put(progressJson(r));
+        }
+        return arr;
+    }
+
+    private static JSONObject detailJson(ApiClient.Detail d) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", d.id);
+            o.put("name", d.name);
+            o.put("pic", picUrl(d.pic));
+            o.put("year", d.year);
+            o.put("rating", d.rating);
+            o.put("tag", d.tag);
+            o.put("blurb", d.blurb);
+            o.put("actor", d.actor);
+            o.put("director", d.director);
+            o.put("area", d.area);
+            JSONArray series = new JSONArray();
+            for (ApiClient.Series s : d.series) {
+                JSONObject so = new JSONObject();
+                so.put("id", s.id);
+                so.put("name", s.name);
+                so.put("default", s.isDefault);
+                series.put(so);
+            }
+            o.put("series", series);
+            JSONArray eps = new JSONArray();
+            for (ApiClient.Episode ep : d.episodes) {
+                JSONObject eo = new JSONObject();
+                eo.put("episode", ep.episode);
+                eo.put("title", ep.title);
+                eo.put("duration", ep.duration);
+                eo.put("duration_seconds", ep.durationSeconds);
+                eo.put("stream", "/stream/" + tokenFor(ep.url) + "/playlist.m3u8");
+                eo.put("subtitle", ep.subtitle
+                        ? "/api/subtitle/" + d.id + "/" + ep.episode + ".vtt"
+                        : JSONObject.NULL);
+                eo.put("progress", ep.progress != null ? progressJson(ep.progress) : JSONObject.NULL);
+                eps.put(eo);
+            }
+            o.put("episodes", eps);
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private static void handleProgressPost(OutputStream out, byte[] body, boolean head)
+            throws IOException {
+        try {
+            JSONObject payload = new JSONObject(new String(body, StandardCharsets.UTF_8));
+            String vodId = payload.optString("vod_id", "").trim();
+            int episode = payload.optInt("episode", 0);
+            double position = payload.optDouble("position", 0.0);
+            double duration = payload.optDouble("duration", 0.0);
+            boolean completed = payload.optBoolean("completed", false);
+            String vodName = payload.has("vod_name") && !payload.isNull("vod_name")
+                    ? payload.optString("vod_name") : null;
+            String pic = payload.has("pic") && !payload.isNull("pic")
+                    ? payload.optString("pic") : null;
+            String epTitle = payload.has("episode_title") && !payload.isNull("episode_title")
+                    ? payload.optString("episode_title") : null;
+            ProgressStore.Record r = ProgressStore.update(appCtx, vodId, episode,
+                    position, duration, completed, vodName, pic, epTitle);
+            if (r == null) {
+                JSONObject err = new JSONObject();
+                err.put("error", "vod_id and episode are required");
+                respondJson(out, err, 400, head);
+                return;
+            }
+            respondJson(out, progressJson(r), 200, head);
+        } catch (Exception e) {
+            JSONObject err = new JSONObject();
+            try { err.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) {}
+            respondJson(out, err, 400, head);
+        }
+    }
+
     private static void handleConnection(Socket socket) throws Exception {
         socket.setSoTimeout(15000);
-        BufferedReader reader = new BufferedReader(new InputStreamReader(
-                socket.getInputStream(), StandardCharsets.UTF_8));
-        String first = reader.readLine();
+        InputStream in = socket.getInputStream();
+        OutputStream out = socket.getOutputStream();
+        String first = readHeaderLine(in);
         if (first == null) return;
         String[] parts = first.trim().split("\\s+");
         String method = parts.length > 0 ? parts[0] : "";
         String target = parts.length > 1 ? parts[1] : "/";
         Map<String, String> headers = new HashMap<>();
         String line;
-        while ((line = reader.readLine()) != null) {
+        while ((line = readHeaderLine(in)) != null) {
             if (line.isEmpty()) break;
             int idx = line.indexOf(':');
             if (idx > 0) {
@@ -199,107 +376,258 @@ public final class LocalProxy {
                         line.substring(idx + 1).trim());
             }
         }
-        OutputStream out = socket.getOutputStream();
         boolean head = "HEAD".equals(method);
+        int qi = target.indexOf('?');
+        String pathOnly = qi >= 0 ? target.substring(0, qi) : target;
+        String query = qi >= 0 ? target.substring(qi + 1) : "";
+        Map<String, String> params = parseQuery(query);
+
+        if ("POST".equals(method)) {
+            int len = 0;
+            try { len = Integer.parseInt(headers.get("content-length")); } catch (Exception ignored) {}
+            if (len < 0 || len > 65536) len = 0;
+            byte[] body = new byte[len];
+            int off = 0;
+            while (off < len) {
+                int n = in.read(body, off, len - off);
+                if (n <= 0) break;
+                off += n;
+            }
+            if ("/api/progress".equals(pathOnly)) {
+                handleProgressPost(out, body, head);
+            } else {
+                respondJson(out, new JSONObject().put("error", "not found"), 404, head);
+            }
+            return;
+        }
         if (!"GET".equals(method) && !head) {
             respond(out, 404, "text/plain", null, "not found".getBytes(StandardCharsets.UTF_8), head);
             return;
         }
-        int qi = target.indexOf('?');
-        String pathOnly = qi >= 0 ? target.substring(0, qi) : target;
 
-        if (pathOnly.startsWith("/stream/")) {
-            String rest = pathOnly.substring("/stream/".length());
-            int slash = rest.indexOf('/');
-            String token = slash >= 0 ? rest.substring(0, slash) : rest;
-            String tail = slash >= 0 ? rest.substring(slash + 1) : "";
-            String upstream = decodeToken(token);
-            if (upstream == null) {
-                respond(out, 404, "text/plain", null, "bad token".getBytes(StandardCharsets.UTF_8), head);
+        try {
+            // ---- static web files ----
+            String staticName = null;
+            String staticType = null;
+            if ("/".equals(pathOnly) || "/index.html".equals(pathOnly)) {
+                staticName = "web/index.html";
+                staticType = "text/html; charset=utf-8";
+            } else if ("/app.js".equals(pathOnly)) {
+                staticName = "web/app.js";
+                staticType = "application/javascript; charset=utf-8";
+            } else if ("/style.css".equals(pathOnly)) {
+                staticName = "web/style.css";
+                staticType = "text/css; charset=utf-8";
+            } else if ("/hls.min.js".equals(pathOnly)) {
+                staticName = "web/hls.min.js";
+                staticType = "application/javascript; charset=utf-8";
+            }
+            if (staticName != null) {
+                byte[] body = loadAsset(staticName);
+                if (body == null) {
+                    respond(out, 404, "text/plain", null, "not found".getBytes(StandardCharsets.UTF_8), head);
+                } else {
+                    String cache = staticName.endsWith("hls.min.js")
+                            ? "Cache-Control: public, max-age=86400\r\n"
+                            : "Cache-Control: no-cache\r\n";
+                    respond(out, 200, staticType, cache, body, head);
+                }
                 return;
             }
-            String clean = upstream;
-            int uq = clean.indexOf('?');
-            if (uq >= 0) clean = clean.substring(0, uq);
-            int lastSlash = clean.lastIndexOf('/');
-            String base = lastSlash > 0 ? clean.substring(0, lastSlash) : clean;
+            if ("/favicon.ico".equals(pathOnly)) {
+                respond(out, 204, "image/x-icon", null, new byte[0], head);
+                return;
+            }
 
-            if ("playlist.m3u8".equals(tail)) {
-                String signed = ApiClient.signStreamUrl(upstream, key());
-                Resp r = fetch(signed, null);
+            // ---- API ----
+            if ("/api/home".equals(pathOnly)) {
+                ApiClient api = new ApiClient(appCtx);
+                List<ApiClient.VideoItem> hot = api.hotSearch();
+                List<ApiClient.Channel> channels;
+                try {
+                    channels = api.channels();
+                } catch (Exception e) {
+                    channels = new java.util.ArrayList<>();
+                }
+                JSONObject o = new JSONObject();
+                o.put("featured", hot.isEmpty() ? JSONObject.NULL : videoJson(hot.get(0)));
+                o.put("hot", videosJson(hot));
+                JSONArray chArr = new JSONArray();
+                for (ApiClient.Channel ch : channels) {
+                    JSONObject co = new JSONObject();
+                    co.put("id", ch.id);
+                    co.put("name", ch.name);
+                    chArr.put(co);
+                }
+                o.put("channels", chArr);
+                o.put("continue", progressArray(ProgressStore.all()));
+                respondJson(out, o, 200, head);
+                return;
+            }
+            if ("/api/search".equals(pathOnly)) {
+                String q = params.containsKey("q") ? params.get("q").trim() : "";
+                JSONObject o = new JSONObject();
+                if (q.isEmpty()) {
+                    o.put("items", new JSONArray());
+                } else {
+                    ApiClient api = new ApiClient(appCtx);
+                    o.put("items", videosJson(api.search(q, 1)));
+                }
+                respondJson(out, o, 200, head);
+                return;
+            }
+            if ("/api/channel".equals(pathOnly)) {
+                String id = params.containsKey("id") ? params.get("id") : "";
+                int page = 1;
+                try { page = Integer.parseInt(params.get("page")); } catch (Exception ignored) {}
+                ApiClient api = new ApiClient(appCtx);
+                JSONObject o = new JSONObject();
+                o.put("items", videosJson(api.channelInfo(id, page)));
+                respondJson(out, o, 200, head);
+                return;
+            }
+            if ("/api/detail".equals(pathOnly)) {
+                String id = params.containsKey("id") ? params.get("id") : "";
+                if (id.isEmpty()) {
+                    respondJson(out, new JSONObject().put("error", "missing id"), 400, head);
+                    return;
+                }
+                ApiClient api = new ApiClient(appCtx);
+                respondJson(out, detailJson(api.detail(id)), 200, head);
+                return;
+            }
+            if ("/api/progress".equals(pathOnly)) {
+                JSONObject o = new JSONObject();
+                o.put("items", progressArray(ProgressStore.all()));
+                respondJson(out, o, 200, head);
+                return;
+            }
+            if ("/api/image".equals(pathOnly)) {
+                String url = params.containsKey("url") ? params.get("url") : "";
+                if (url.isEmpty()) {
+                    respond(out, 400, "text/plain", null, "missing url".getBytes(StandardCharsets.UTF_8), head);
+                    return;
+                }
+                String host;
+                try {
+                    host = new URL(url).getHost();
+                } catch (Exception e) {
+                    host = "";
+                }
+                if (!(host.equals("q2w7.com") || host.endsWith(".q2w7.com"))) {
+                    respond(out, 403, "text/plain", null, "forbidden".getBytes(StandardCharsets.UTF_8), head);
+                    return;
+                }
+                Resp r = fetch(url, null);
                 if (r.status != 200) {
                     respond(out, 502, "text/plain", null,
-                            ("playlist upstream HTTP " + r.status).getBytes(StandardCharsets.UTF_8), head);
+                            ("upstream HTTP " + r.status).getBytes(StandardCharsets.UTF_8), head);
                     return;
                 }
-                String text = new String(r.body, StandardCharsets.UTF_8);
-                StringBuilder body = new StringBuilder();
-                String[] lines = text.split("\n", -1);
-                for (int i = 0; i < lines.length; i++) {
-                    String lineStr = lines[i];
-                    if (lineStr.endsWith("\r")) lineStr = lineStr.substring(0, lineStr.length() - 1);
-                    String item = lineStr.trim();
-                    if (item.isEmpty() || item.startsWith("#")) {
-                        body.append(lineStr).append('\n');
-                    } else {
-                        String rel;
-                        if (item.startsWith("http://") || item.startsWith("https://") || item.startsWith("/")) {
-                            int iq = item.indexOf('?');
-                            String p = iq >= 0 ? item.substring(0, iq) : item;
-                            String q = iq >= 0 ? item.substring(iq) : "";
-                            int ls = p.lastIndexOf('/');
-                            rel = (ls >= 0 ? p.substring(ls + 1) : p) + q;
-                        } else {
-                            rel = item;
-                        }
-                        body.append("seg/").append(rel).append('\n');
+                String ct = r.contentType != null && !r.contentType.isEmpty()
+                        ? r.contentType : "image/jpeg";
+                respond(out, 200, ct, "Cache-Control: public, max-age=86400\r\n", r.body, head);
+                return;
+            }
+            if (pathOnly.startsWith("/api/subtitle/")) {
+                String rest = pathOnly.substring("/api/subtitle/".length());
+                if (rest.endsWith(".vtt")) {
+                    String name = rest.substring(0, rest.length() - 4);
+                    int slash = name.lastIndexOf('/');
+                    if (slash > 0) {
+                        String vod = name.substring(0, slash);
+                        try {
+                            int ep = Integer.parseInt(name.substring(slash + 1));
+                            byte[] srt = loadSrt(vod, ep);
+                            if (srt != null) {
+                                String vtt = srtToVtt(new String(srt, StandardCharsets.UTF_8));
+                                respond(out, 200, "text/vtt; charset=utf-8",
+                                        "Cache-Control: public, max-age=3600\r\n",
+                                        vtt.getBytes(StandardCharsets.UTF_8), head);
+                                return;
+                            }
+                        } catch (Exception ignored) {}
                     }
                 }
-                if (body.length() > 0 && body.charAt(body.length() - 1) != '\n') body.append('\n');
-                respond(out, 200, "application/vnd.apple.mpegurl",
-                        "Cache-Control: no-store\r\n", body.toString().getBytes(StandardCharsets.UTF_8), head);
+                respond(out, 404, "text/plain", null, "not found".getBytes(StandardCharsets.UTF_8), head);
                 return;
-            } else if (tail.startsWith("seg/")) {
-                String rel = tail.substring("seg/".length());
-                String upstreamUrl = base + "/" + rel;
-                String signed = ApiClient.signStreamUrl(upstreamUrl, key());
-                Resp r = fetch(signed, headers.get("range"));
-                if (r.status >= 400) {
-                    respond(out, 502, "text/plain", null,
-                            ("segment upstream HTTP " + r.status).getBytes(StandardCharsets.UTF_8), head);
+            }
+            if (pathOnly.startsWith("/stream/")) {
+                String rest = pathOnly.substring("/stream/".length());
+                int slash = rest.indexOf('/');
+                String token = slash >= 0 ? rest.substring(0, slash) : rest;
+                String tail = slash >= 0 ? rest.substring(slash + 1) : "";
+                String upstream = decodeToken(token);
+                if (upstream == null) {
+                    respond(out, 404, "text/plain", null, "bad token".getBytes(StandardCharsets.UTF_8), head);
                     return;
                 }
-                StringBuilder extra = new StringBuilder();
-                extra.append("Accept-Ranges: bytes\r\n");
-                extra.append("Cache-Control: no-store\r\n");
-                if (r.contentRange != null && !r.contentRange.isEmpty()) {
-                    extra.append("Content-Range: ").append(r.contentRange).append("\r\n");
-                }
-                respond(out, r.status, "video/mp2t", extra.toString(), r.body, head);
-                return;
-            }
-        } else if (pathOnly.startsWith("/subtitle/")) {
-            String rest = pathOnly.substring("/subtitle/".length());
-            if (rest.endsWith(".vtt")) {
-                String name = rest.substring(0, rest.length() - 4);
-                int slash = name.lastIndexOf('/');
-                if (slash > 0) {
-                    String vod = name.substring(0, slash);
-                    String epStr = name.substring(slash + 1);
-                    try {
-                        int ep = Integer.parseInt(epStr);
-                        byte[] srt = loadSrt(vod, ep);
-                        if (srt != null) {
-                            String vtt = srtToVtt(new String(srt, StandardCharsets.UTF_8));
-                            respond(out, 200, "text/vtt; charset=utf-8",
-                                    "Cache-Control: public, max-age=3600\r\n",
-                                    vtt.getBytes(StandardCharsets.UTF_8), head);
-                            return;
+                String clean = upstream;
+                int uq = clean.indexOf('?');
+                if (uq >= 0) clean = clean.substring(0, uq);
+                int lastSlash = clean.lastIndexOf('/');
+                String base = lastSlash > 0 ? clean.substring(0, lastSlash) : clean;
+
+                if ("playlist.m3u8".equals(tail)) {
+                    String signed = ApiClient.signStreamUrl(upstream, key());
+                    Resp r = fetch(signed, null);
+                    if (r.status != 200) {
+                        respond(out, 502, "text/plain", null,
+                                ("playlist upstream HTTP " + r.status).getBytes(StandardCharsets.UTF_8), head);
+                        return;
+                    }
+                    String text = new String(r.body, StandardCharsets.UTF_8);
+                    StringBuilder body = new StringBuilder();
+                    String[] lines = text.split("\n", -1);
+                    for (int i = 0; i < lines.length; i++) {
+                        String lineStr = lines[i];
+                        if (lineStr.endsWith("\r")) lineStr = lineStr.substring(0, lineStr.length() - 1);
+                        String item = lineStr.trim();
+                        if (item.isEmpty() || item.startsWith("#")) {
+                            body.append(lineStr).append('\n');
+                        } else {
+                            String rel;
+                            if (item.startsWith("http://") || item.startsWith("https://") || item.startsWith("/")) {
+                                int iq = item.indexOf('?');
+                                String p = iq >= 0 ? item.substring(0, iq) : item;
+                                String q = iq >= 0 ? item.substring(iq) : "";
+                                int ls = p.lastIndexOf('/');
+                                rel = (ls >= 0 ? p.substring(ls + 1) : p) + q;
+                            } else {
+                                rel = item;
+                            }
+                            body.append("seg/").append(rel).append('\n');
                         }
-                    } catch (Exception ignored) {}
+                    }
+                    if (body.length() > 0 && body.charAt(body.length() - 1) != '\n') body.append('\n');
+                    respond(out, 200, "application/vnd.apple.mpegurl",
+                            "Cache-Control: no-store\r\n", body.toString().getBytes(StandardCharsets.UTF_8), head);
+                    return;
+                } else if (tail.startsWith("seg/")) {
+                    String rel = tail.substring("seg/".length());
+                    String upstreamUrl = base + "/" + rel;
+                    String signed = ApiClient.signStreamUrl(upstreamUrl, key());
+                    Resp r = fetch(signed, headers.get("range"));
+                    if (r.status >= 400) {
+                        respond(out, 502, "text/plain", null,
+                                ("segment upstream HTTP " + r.status).getBytes(StandardCharsets.UTF_8), head);
+                        return;
+                    }
+                    StringBuilder extra = new StringBuilder();
+                    extra.append("Accept-Ranges: bytes\r\n");
+                    extra.append("Cache-Control: no-store\r\n");
+                    if (r.contentRange != null && !r.contentRange.isEmpty()) {
+                        extra.append("Content-Range: ").append(r.contentRange).append("\r\n");
+                    }
+                    respond(out, r.status, "video/mp2t", extra.toString(), r.body, head);
+                    return;
                 }
             }
+            respond(out, 404, "text/plain", null, "not found".getBytes(StandardCharsets.UTF_8), head);
+        } catch (Exception e) {
+            JSONObject err = new JSONObject();
+            try { err.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) {}
+            respondJson(out, err, 502, head);
         }
-        respond(out, 404, "text/plain", null, "not found".getBytes(StandardCharsets.UTF_8), head);
     }
 }

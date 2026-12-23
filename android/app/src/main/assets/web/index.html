@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MovieCine - Streaming</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" id="brand" type="button">MOVIE<span>CINE</span></button>
+    <nav class="nav">
+      <button class="nav-btn" id="nav-home" type="button">Beranda</button>
+    </nav>
+    <div class="theme-dots" id="theme-dots" aria-label="Pilih tema">
+      <button class="theme-dot" data-theme-pick="default" type="button" title="Tema Merah"></button>
+      <button class="theme-dot" data-theme-pick="ocean" type="button" title="Tema Biru"></button>
+      <button class="theme-dot" data-theme-pick="emerald" type="button" title="Tema Hijau"></button>
+      <button class="theme-dot" data-theme-pick="violet" type="button" title="Tema Ungu"></button>
+      <button class="theme-dot" data-theme-pick="amber" type="button" title="Tema Amber"></button>
+    </div>
+    <form class="search-form" id="search-form">
+      <input id="search-input" type="search" placeholder="Cari film atau serial..." autocomplete="off">
+      <button type="submit">Cari</button>
+    </form>
+  </header>
+
+  <main id="app"></main>
+
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi bawah">
+    <button class="bottom-item active" type="button" data-bottom="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
+      <span>Beranda</span>
+    </button>
+    <button class="bottom-item" type="button" data-bottom="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>Cari</span>
+    </button>
+    <button class="bottom-item" type="button" data-bottom="continue">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg>
+      <span>Lanjut</span>
+    </button>
+    <button class="bottom-item" type="button" data-bottom="theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-1 2.2-2.1 0-.7-.3-1.2-.7-1.7-.4-.5-.6-.9-.6-1.4 0-1.1.9-2 2-2h2.4A4.7 4.7 0 0 0 22 9.1C22 5.7 17.5 3 12 3Z"/><circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="6.8" r="1"/><circle cx="14.5" cy="6.8" r="1"/></svg>
+      <span>Tema</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="/hls.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -27,11 +27,14 @@ only. Never run the APK in an emulator or full emulation on Linux.
 - `app.py` — Flask entrypoint for Vercel. Wraps `native.moviecine.WebApp` for
   `/api/*` and `/stream/*`.
 - `vercel.json`, `.vercelignore`, `requirements.txt` — Vercel deployment.
-- `android/` — pure Java Android app (no WebView, no external libraries).
-  UI uses Android Views (`MainActivity`), video plays via `PlayerActivity`
-  (`MediaPlayer`), API uses `ApiClient` with `HttpURLConnection`/`javax.crypto`,
-  HLS proxy is `LocalProxy`, progress is `ProgressStore`, updates are
-  `UpdateChecker`. SRT subtitles live in `android/app/src/main/assets/`.
+- `android/` — pure Java Android app. `MainActivity` hosts a `WebView`
+  loading the web UI from assets (`assets/web/`, copied from `public/`) via a
+  local HTTP server in `LocalProxy`. `LocalProxy` also serves the JSON API
+  (`/api/*`), HLS proxy (`/stream/*`), subtitles, and image proxy.
+  `ApiClient` uses `HttpURLConnection`/`javax.crypto`/`org.json`,
+  `ProgressStore` stores watch progress in `SharedPreferences`. SRT subtitles
+  live in `android/app/src/main/assets/subtitles/`. When `public/` changes,
+  copy the updated web files to `android/app/src/main/assets/web/`.
   `android/build.sh` builds `MovieCine-v<version>.apk` and signs it with a
   keystore fetched from private repo `mr-nicky-dev/keystore` through `gh`.
 - `native/subtitles/mr-robot-s01/` — SRT files for Mr. Robot S01 E01-E10,

@@ -98,6 +98,12 @@ public final class ApiClient {
         public ProgressStore.Record progress;
     }
 
+    public static final class Series {
+        public String id = "";
+        public String name = "";
+        public boolean isDefault;
+    }
+
     public static final class Detail {
         public String id = "";
         public String name = "?";
@@ -109,6 +115,7 @@ public final class ApiClient {
         public String actor = "";
         public String director = "";
         public String area = "";
+        public List<Series> series = new ArrayList<>();
         public List<Episode> episodes = new ArrayList<>();
     }
 
@@ -519,6 +526,20 @@ public final class ApiClient {
         det.actor = pick(d, "vod_actor");
         det.director = pick(d, "vod_director");
         det.area = pick(d, "vod_area");
+        JSONArray seriesArr = d.optJSONArray("series_info");
+        if (seriesArr != null) {
+            for (int i = 0; i < seriesArr.length(); i++) {
+                JSONObject s = seriesArr.optJSONObject(i);
+                if (s == null) continue;
+                String sid = pick(s, "vod_id");
+                if (sid.isEmpty()) continue;
+                Series ser = new Series();
+                ser.id = sid;
+                ser.name = pick(s, "series");
+                ser.isDefault = s.optBoolean("default", false);
+                det.series.add(ser);
+            }
+        }
         JSONArray cols = d.optJSONArray("vod_collection");
         if (cols != null) {
             for (int i = 0; i < cols.length(); i++) {

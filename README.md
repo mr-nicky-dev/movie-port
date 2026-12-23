@@ -66,27 +66,22 @@ Vercel untuk kunci token sendiri (opsional).
   sana.
 - Pemutaran video penuh di browser pada deployment Vercel.
 
-## Aplikasi Android (Java murni, ringan, tanpa WebView)
+## Aplikasi Android (Java + WebView, desain sama dengan web)
 
 APK Android ada di folder `android/`. Aplikasi ditulis dengan **Java murni**
-tanpa library luar dan tanpa kode native. UI memakai Android View, pemutaran
-video memakai `MediaPlayer` (`PlayerActivity`), dan jaringan memakai
-`HttpURLConnection` + `javax.crypto` + `org.json` bawaan Android.
+tanpa library luar dan tanpa kode native. UI memakai `WebView` Android yang
+memuat aset web dari `public/` (disalin ke `android/app/src/main/assets/web/`),
+jadi tampilan dan tema sama dengan versi web. API, progres, subtitle, gambar,
+dan proxy HLS ditangani server lokal Java (`LocalProxy`) di `127.0.0.1`.
 
 Fitur:
-- Beranda (populer + channel), pencarian, detail serial, episode.
-- Progres tontonan disimpan lokal di `SharedPreferences` dan tampil di menu
-  "Lanjut".
+- Semua tampilan web: beranda, pencarian, channel, detail serial, episode,
+  pemutar sinematik, tema liquid glass, dan navigasi bawah mobile.
+- Progres tontonan disimpan di `SharedPreferences` dan `localStorage`.
 - Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK sebagai
   asset).
 - Server HLS lokal di `127.0.0.1` (`LocalProxy`) untuk tanda tangan URL dan
   proxy segmen.
-- 5 tema warna (Merah default, Biru, Hijau, Ungu, Amber).
-- **Update di aplikasi**: app memeriksa
-  `https://api.github.com/repos/mr-nicky-dev/movie-port/releases/latest`,
-  mengunduh APK dari aset Release terbaru, lalu membuka pemasang Android
-  (`PackageInstaller`). Versi baru cukup dibuat sebagai Release dengan tag
-  versi (contoh `android-v1.1.1`).
 
 Build APK (satu APK untuk semua perangkat, tanpa NDK/Rust):
 
@@ -97,7 +92,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 ./android/build.sh
 ```
 
-Hasil: `android/build-output/MovieCine-v1.1.0.apk`. Keystore rilis
+Hasil: `android/build-output/MovieCine-v1.2.0.apk`. Keystore rilis
 disimpan di repo privat `mr-nicky-dev/keystore` (`moviecine-release.jks` dan
 `keystore.properties`). Bila `~/.android/moviecine-release.jks` belum ada,
 `android/build.sh` mengambil keystore dan kredensialnya otomatis dari repo itu
@@ -109,8 +104,8 @@ Env yang bisa diatur: `KEYSTORE`, `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS`,
 ### Yang sudah diuji (Android)
 
 - Build APK Java dengan `javac` + `d8` + `aapt2` + `zipalign` + `apksigner`.
-- Pemeriksaan isi APK (`aapt2 dump badging`, `classes.dex`, asset subtitle,
-  ikon).
+- Pemeriksaan isi APK (`aapt2 dump badging`, `classes.dex`, aset web
+  `index.html`/`app.js`/`style.css`/`hls.min.js`, asset subtitle, ikon).
 
 ### Yang belum diuji (Android)
 
