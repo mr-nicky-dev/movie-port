@@ -19,7 +19,9 @@ import argparse
 import base64
 import hashlib
 import hmac
+import html as html_lib
 import http.server
+import io
 import json
 import os
 import re
@@ -30,6 +32,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+import zipfile
 from pathlib import Path
 
 try:
@@ -487,6 +490,137 @@ def subtitle_file(vod_id, episode):
             return path
     general = SUBTITLE_DIR / vod_id / f"E{episode:02d}.srt"
     return general if general.exists() else None
+
+
+SUBF2M_BASE = "https://subf2m.co"
+SUBF2M_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+
+
+def ass_to_vtt(text):
+    """Convert Advanced SubStation Alpha (.ass/.ssa) to WebVTT."""
+    cues = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not line.lower().startswith("dialogue:"):
+            continue
+        parts = line.split(",", 9)
+        if len(parts) < 10:
+            continue
+        start, end, body = parts[1].strip(), parts[2].strip(), parts[9]
+        def _ts(val):
+            m = re.match(r"(\d+):(\d{2}):(\d{2})[.:](\d{2})", val.strip())
+            if not m:
+                return None
+            h, mi, s, cs = (int(x) for x in m.groups())
+            return f"{h:02d}:{mi:02d}:{s:02d}.{cs:02d}0"
+        v_start, v_end = _ts(start), _ts(end)
+        if not v_start or not v_end:
+            continue
+        body = re.sub(r"\{[^}]*\}", "", body)
+        body = body.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
+        body = re.sub(r"\\(?:pos|move|fad|fs|fn|bord|shad|blur|clip|iclip|p|an)[^\\]*", "", body)
+        body = html_lib.unescape(body).strip()
+        if body:
+            cues.append(f"{v_start} --> {v_end}\n{body}")
+    return "WEBVTT\n\n" + "\n\n".join(cues) + ("\n" if cues else "")
+
+
+def title_season(name):
+    """Split 'Black Clover - Season 5' into ('Black Clover', 5)."""
+    raw = str(name or "").strip()
+    m = re.search(r"\s*[-–:]?\s*(?:Season|Temporada)\s+(\d+)\s*$", raw, re.I)
+    if m:
+        base = raw[:m.start()].strip(" -–:")
+        return base or raw, int(m.group(1))
+    return raw, 1
+
+
+def srt_bytes_to_vtt(data):
+    text = data.decode("utf-8-sig", errors="replace")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"</?font[^>]*>", "", text)
+    text = re.sub(r"\{\\an\d+\}", "", text)
+    text = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", text)
+    return "WEBVTT\n\n" + text.strip() + "\n"
+
+
+def subtitle_text_to_vtt(filename, data):
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if ext in ("ass", "ssa"):
+        return ass_to_vtt(data.decode("utf-8-sig", errors="replace"))
+    if ext == "vtt":
+        text = data.decode("utf-8-sig", errors="replace").strip()
+        return text if text.startswith("WEBVTT") else "WEBVTT\n\n" + text + "\n"
+    return srt_bytes_to_vtt(data)
+
+
+def release_matches_episode(text, season, episode, season_page=False):
+    """Score how well a subtitle release name matches a season/episode."""
+    low = str(text or "").lower()
+    # Explicit SxxEyy.
+    for m in re.finditer(r"s(\d{1,2})[ ._-]*e(\d{1,3})", low):
+        if int(m.group(1)) == season and int(m.group(2)) == episode:
+            return 100
+        return 0
+    season_marker = re.search(rf"(?:\bs0*{season}\b|season[ ._-]*{season}\b)", low)
+    if season > 1:
+        has_other_season = re.search(r"\bs(\d{1,2})\b", low)
+        if has_other_season and int(has_other_season.group(1)) != season:
+            return 0
+        # On a main title page, plain 'Title - 01' belongs to season 1.
+        if not season_page and not season_marker:
+            return 0
+    # E01 / Ep01 / Episode 1 / - 01 style.
+    patterns = (
+        r"(?:^|[^a-z0-9])ep(?:isode)?[ ._-]*(\d{1,3})\b",
+        r"(?:^|[^a-z0-9])e(\d{1,3})\b",
+        r"[-_ ](\d{1,3})(?:\b|[^0-9]|$)",
+    )
+    for pat in patterns:
+        for m in re.finditer(pat, low):
+            v = int(m.group(1))
+            if v == episode:
+                # Avoid ranges such as E001-170.
+                tail = low[m.end():m.end() + 5]
+                if re.match(r"\s*[-~]\s*\d", tail):
+                    continue
+                return 70 if season <= 1 else 60
+    # Season pack: S01 or 'Season 1' or 'Complete'.
+    if season_marker and ("complete" in low or "batch" in low or "pack" in low):
+        return 40
+    if season == 1 and "complete" in low and "season" not in low:
+        return 30
+    return 0
+
+
+def zip_pick_episode(content, season, episode):
+    """Pick the SRT/ASS file for an episode from a subtitle zip archive."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(content))
+    except Exception:
+        return None, None
+    picked, best = None, 0
+    for name in zf.namelist():
+        if name.endswith("/") or name.lower().rsplit(".", 1)[-1] not in ("srt", "ass", "ssa", "vtt"):
+            continue
+        score = release_matches_episode(name.replace("_", "."), season, episode, season_page=True)
+        # Episode-only file names inside a season pack (e.g. E01.srt, s1-01.ass).
+        if score < 60:
+            base = name.rsplit("/", 1)[-1].lower()
+            m = re.search(rf"s(\d{{1,2}})[ ._-]*(\d{{1,3}})", base)
+            if m and int(m.group(1)) == season and int(m.group(2)) == episode:
+                score = 80
+        if score > best:
+            best, picked = score, name
+    if not picked:
+        files = [n for n in zf.namelist() if n.lower().rsplit(".", 1)[-1] in ("srt", "ass", "ssa", "vtt")]
+        if len(files) == 1:
+            picked = files[0]
+    if not picked:
+        return None, None
+    return picked, zf.read(picked)
 
 
 class ProgressStore:
@@ -992,6 +1126,7 @@ class WebApp:
         self.cloud = CloudStore()
         self.streams = {}
         self.stream_lock = threading.Lock()
+        self.subtitle_cache = {}
         self.api_lock = threading.Lock()
         self.ws_key = derive_ws_key()
         self.httpd = None
@@ -1463,7 +1598,7 @@ class WebApp:
                     "duration": ep.get("duration") or "",
                     "duration_seconds": int(ep.get("vod_duration") or 0),
                     "stream": f"/stream/{token}/playlist.m3u8",
-                    "subtitle": f"/api/subtitle/{vid}/{number}.vtt" if sub else None,
+                    "subtitle": f"/api/subtitle/{vid}/{number}.vtt",
                     "progress": self.progress.get(vid, number),
                 }
             )
@@ -1595,12 +1730,139 @@ class WebApp:
             except Exception:
                 pass
 
+    def _fetch_subf2m(self, url, referer=None, timeout=20):
+        headers = {"User-Agent": SUBF2M_UA, "Accept-Language": "id-ID,id;q=0.9,en;q=0.8"}
+        if referer:
+            headers["Referer"] = referer
+        return requests.get(url, headers=headers, timeout=timeout)
+
+    def _remote_subtitle(self, vod_id, episode, title):
+        """Find Indonesian subtitles from Subf2m for an episode (cached in memory)."""
+        cache_key = (str(vod_id), int(episode))
+        if cache_key in self.subtitle_cache:
+            return self.subtitle_cache[cache_key]
+        base_title, season = title_season(title)
+        try:
+            sr = requests.get(
+                SUBF2M_BASE + "/subtitles/searchbytitle",
+                params={"query": base_title},
+                headers={"User-Agent": SUBF2M_UA, "Accept-Language": "id-ID,id;q=0.9,en;q=0.8"},
+                timeout=15,
+            )
+        except Exception:
+            self.subtitle_cache[cache_key] = None
+            return None
+        if sr.status_code != 200:
+            self.subtitle_cache[cache_key] = None
+            return None
+
+        links = re.findall(
+            r"<div class=\"title\">\s*<a href=\"(/subtitles/[^\"]+)\"[^>]*>([^<]+)</a>",
+            sr.text,
+        )
+
+        def _title_score(label):
+            low = label.lower()
+            score = 0
+            if base_title.lower() in low:
+                score += 10
+            if season > 1 and (f"season {season}" in low or f"s{season}" in low):
+                score += 50
+            elif season == 1 and ("season 1" in low or "season" not in low):
+                score += 20
+            return score
+
+        candidates = sorted(
+            [(s, html_lib.unescape(lab).strip()) for s, lab in links],
+            key=lambda item: _title_score(item[1]),
+            reverse=True,
+        )
+        candidates = [c for c in candidates if _title_score(c[1]) > 0][:4]
+
+        picked_entries = []
+        for slug_path, label in candidates:
+            for page in (1, 2):
+                try:
+                    page_resp = self._fetch_subf2m(
+                        f"{SUBF2M_BASE}{slug_path}/indonesian",
+                        timeout=15,
+                    ) if page == 1 else self._fetch_subf2m(
+                        f"{SUBF2M_BASE}{slug_path}/indonesian?page={page}",
+                        timeout=15,
+                    )
+                except Exception:
+                    break
+                if page_resp.status_code != 200:
+                    break
+                chunks = page_resp.text.split("<li class='item")[1:]
+                if not chunks:
+                    break
+                for chunk in chunks:
+                    m_link = re.search(r"href=['\"](/subtitles/[^'\"]+/\d+)['\"]", chunk)
+                    if not m_link:
+                        continue
+                    m_name = re.search(
+                        r"<ul class=['\"]scrolllist['\"]>\s*<li>(.*?)</li>", chunk, re.S
+                    )
+                    rel_name = ""
+                    if m_name:
+                        rel_name = re.sub(r"<[^>]+>", " ", m_name.group(1))
+                        rel_name = html_lib.unescape(re.sub(r"\s+", " ", rel_name)).strip()
+                    slug_label = f"{slug_path} {label}".lower()
+                    season_page = bool(
+                        re.search(rf"season[ ._-]*{season}\b", slug_label)
+                        or re.search(rf"-s0*{season}(?:\b|-)", slug_label)
+                    )
+                    score = release_matches_episode(rel_name, season, episode, season_page=season_page)
+                    if score > 0:
+                        picked_entries.append((score, m_link.group(1), rel_name))
+                if len(picked_entries) >= 6:
+                    break
+
+        picked_entries.sort(key=lambda item: item[0], reverse=True)
+        for score, link_path, rel_name in picked_entries[:6]:
+            referer = SUBF2M_BASE + link_path
+            try:
+                dl = self._fetch_subf2m(referer + "/download", referer=referer, timeout=25)
+            except Exception:
+                continue
+            if dl.status_code != 200 or not dl.content:
+                continue
+            content = dl.content
+            if content[:2] == b"PK":
+                fname, data = zip_pick_episode(content, season, episode)
+                if not data:
+                    continue
+                vtt = subtitle_text_to_vtt(fname, data)
+            else:
+                ctype = (dl.headers.get("Content-Type") or "").lower()
+                if "html" in ctype:
+                    continue
+                vtt = subtitle_text_to_vtt("sub.srt", content)
+            if vtt and len(vtt) > 30:
+                self.subtitle_cache[cache_key] = vtt
+                return vtt
+        self.subtitle_cache[cache_key] = None
+        return None
+
     def _serve_subtitle(self, handler, vod_id, episode):
+        body = None
         path = subtitle_file(vod_id, episode)
-        if not path:
+        if path:
+            body = srt_to_vtt(path.read_bytes()).encode("utf-8")
+        else:
+            try:
+                with self.api_lock:
+                    detail = self.client.detail(vod_id)
+                title = detail.get("vod_name") or ""
+                vtt = self._remote_subtitle(vod_id, episode, title)
+            except Exception:
+                vtt = None
+            if vtt:
+                body = vtt.encode("utf-8")
+        if not body:
             handler.send_error(404)
             return
-        body = srt_to_vtt(path.read_bytes()).encode("utf-8")
         handler.send_response(200)
         handler.send_header("Content-Type", "text/vtt; charset=utf-8")
         handler.send_header("Content-Length", str(len(body)))

@@ -253,6 +253,111 @@ function mergeProgressRecords(serverItems) {
   return Object.values(merged).sort((a, b) => (b.updated || 0) - (a.updated || 0));
 }
 
+/* ------------------------------------------------------------------ */
+/* Level system: rises from watch time, finished episodes, and titles  */
+/* ------------------------------------------------------------------ */
+const LEVEL_KEY = "moviecine-last-level";
+const LEVEL_RANKS = [
+  [1, "Penonton Baru"],
+  [3, "Penonton Santai"],
+  [5, "Penggemar Film"],
+  [8, "Pecinta Anime"],
+  [12, "Marathoner"],
+  [16, "Master MovieCine"],
+];
+
+function levelInfoFromXp(xp) {
+  let level = 1;
+  let need = 100;
+  let floor = 0;
+  while (xp >= floor + need && level < 99) {
+    floor += need;
+    level += 1;
+    need = 100 + (level - 1) * 50;
+  }
+  return {
+    level,
+    xp,
+    current: xp - floor,
+    need,
+    pct: need > 0 ? Math.min(100, ((xp - floor) / need) * 100) : 100,
+  };
+}
+
+function levelRank(level) {
+  let name = LEVEL_RANKS[0][1];
+  LEVEL_RANKS.forEach(([min, label]) => {
+    if (level >= min) name = label;
+  });
+  return name;
+}
+
+function watchStats(records) {
+  const titles = new Set();
+  let seconds = 0;
+  let completed = 0;
+  let episodes = 0;
+  (records || []).forEach((r) => {
+    if (!r || !r.vod_id) return;
+    episodes += 1;
+    titles.add(String(r.vod_id));
+    const dur = Number(r.duration) || 0;
+    let pos = Number(r.position) || 0;
+    if (dur > 0) pos = Math.min(pos, dur);
+    seconds += Math.max(0, Math.min(pos, 4 * 3600));
+    if (r.completed) completed += 1;
+  });
+  const minutes = seconds / 60;
+  const xp = Math.round(minutes * 2 + completed * 30 + titles.size * 20);
+  return { xp, minutes, completed, episodes, titles: titles.size };
+}
+
+function currentLevelInfo() {
+  const stats = watchStats(mergeProgressRecords([]));
+  const info = levelInfoFromXp(stats.xp);
+  return Object.assign(info, stats, {
+    rank: levelRank(info.level),
+    hours: Math.round((stats.minutes / 60) * 10) / 10,
+  });
+}
+
+function checkLevelUp(announce = true) {
+  const info = currentLevelInfo();
+  let prev = 0;
+  try {
+    prev = Number(localStorage.getItem(LEVEL_KEY) || 0) || 0;
+  } catch (_) { /* ignore */ }
+  try {
+    localStorage.setItem(LEVEL_KEY, String(info.level));
+  } catch (_) { /* ignore */ }
+  if (announce && prev > 0 && info.level > prev) {
+    toast(`Naik ke Level ${info.level}! ${info.rank}`);
+  }
+  return info;
+}
+
+function levelCardHtml() {
+  const info = currentLevelInfo();
+  const pct = Math.max(0, Math.min(100, info.pct || 0));
+  return `
+    <div class="level-card">
+      <div class="level-top">
+        <span class="level-badge">Lv ${info.level}</span>
+        <div class="level-title">
+          <strong>${esc(info.rank)}</strong>
+          <span>${info.xp} XP • ${info.titles} judul • ${info.episodes} episode</span>
+        </div>
+      </div>
+      <div class="level-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="level-foot">
+        <span>${info.current} / ${info.need} XP ke Level ${info.level + 1}</span>
+        <span>${info.hours} jam nonton</span>
+      </div>
+      <p class="level-note">Tonton lebih banyak film atau anime untuk naik level. XP bertambah dari waktu menonton, episode selesai, dan judul baru.</p>
+    </div>
+  `;
+}
+
 function upsertCloudProgress(record) {
   if (!record || !record.vod_id || !record.episode) return;
   const key = localProgressKey(record.vod_id, record.episode);
@@ -301,6 +406,7 @@ function postProgress(payload) {
   if (!payload || (!payload.position && !payload.completed)) return;
   state.lastPayload = payload;
   saveLocalProgress(payload);
+  checkLevelUp();
   const useCloud = Boolean(auth && auth.token);
   const url = useCloud ? cloudUrl("/api/progress") : "/api/progress";
   const headers = useCloud
@@ -330,6 +436,7 @@ function postProgress(payload) {
       if (!record) return;
       applyRecordToState(record);
       if (useCloud) upsertCloudProgress(record);
+      checkLevelUp();
     })
     .catch(() => {});
 }
@@ -479,6 +586,23 @@ function openPlayer(detail, ep) {
     lastSavedAt: 0,
     lastTime: 0,
   };
+
+  const trackEl = video.querySelector("track");
+  if (trackEl) {
+    trackEl.addEventListener("error", () => {
+      if (!state.current || state.current.video !== video) return;
+      ep.subtitle = null;
+      state.current.subEnabled = false;
+      const subBtn = document.getElementById("sub-toggle");
+      if (subBtn) subBtn.remove();
+      document.querySelectorAll(".quality-badge").forEach((badge) => {
+        if (badge.textContent.trim() === "SUB INDO") badge.remove();
+      });
+      const note = document.querySelector(".dock-note");
+      if (note) note.textContent = "Subtitle Indonesia belum tersedia untuk episode ini. Gunakan tombol 🎨 Tema untuk mengganti warna aplikasi saat menonton.";
+      toast("Subtitle Indonesia belum tersedia untuk episode ini");
+    });
+  }
 
   const hideStatus = () => {
     status.classList.add("hidden");
@@ -1198,6 +1322,7 @@ function profileLoginHtml() {
         </button>
         <button class="auth-switch" id="auth-switch" type="button">Belum punya akun? Daftar sekarang</button>
       </form>
+      ${levelCardHtml()}
       ${androidCardHtml()}
     </section>
   `;
@@ -1238,6 +1363,7 @@ function profileAccountHtml() {
         <span class="eyebrow">Akun MovieCine</span>
         <h1>Profil</h1>
       </div>
+      ${levelCardHtml()}
       <div class="profile-user-card">
         <div class="profile-user">
           <span class="profile-avatar">${esc(initial)}</span>
@@ -1323,6 +1449,7 @@ async function syncLocalToCloud(silent, rerender = true) {
     });
     cloudProgress = res.items || [];
     cacheCloudToLocal(cloudProgress);
+    checkLevelUp();
     if (!silent) toast("Riwayat tontonan tersinkron");
     if (rerender) {
       if (document.querySelector(".profile-shell")) renderProfile();
@@ -1481,4 +1608,5 @@ async function boot() {
 let savedTheme = "default";
 try { savedTheme = localStorage.getItem("moviecine-theme") || "default"; } catch (_) { /* ignore */ }
 applyTheme(savedTheme);
+checkLevelUp(false);
 boot();
