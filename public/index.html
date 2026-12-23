@@ -59,6 +59,29 @@
     </button>
   </nav>
 
+  <button class="chat-fab" id="chat-fab" type="button" aria-label="Chat global" title="Chat global">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-5.6A8 8 0 1 1 21 12Z"/><circle cx="8.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="15.5" cy="12" r="1"/></svg>
+  </button>
+
+  <aside class="chat-panel" id="chat-panel" hidden>
+    <div class="chat-head">
+      <div>
+        <strong>Chat Global</strong>
+        <span id="chat-status">Memuat chat...</span>
+      </div>
+      <button class="chat-close" id="chat-close" type="button" aria-label="Tutup chat">✕</button>
+    </div>
+    <div class="chat-messages" id="chat-messages"></div>
+    <div class="chat-guest" id="chat-guest" hidden>
+      <span>Masuk dulu untuk ikut chat.</span>
+      <button type="button" id="chat-login-btn">Buka Profil</button>
+    </div>
+    <form class="chat-form" id="chat-form" autocomplete="off">
+      <input id="chat-input" type="text" maxlength="280" placeholder="Tulis pesan..." aria-label="Pesan chat">
+      <button type="submit" id="chat-send">Kirim</button>
+    </form>
+  </aside>
+
   <button class="theme-fab" id="theme-fab" type="button" aria-label="Ganti tema" title="Ganti tema">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-1 2.2-2.1 0-.7-.3-1.2-.7-1.7-.4-.5-.6-.9-.6-1.4 0-1.1.9-2 2-2h2.4A4.7 4.7 0 0 0 22 9.1C22 5.7 17.5 3 12 3Z"/><circle cx="7.5" cy="10" r="1"/><circle cx="10" cy="6.8" r="1"/><circle cx="14.5" cy="6.8" r="1"/></svg>
   </button>

@@ -207,6 +207,9 @@ function saveAuth(data) {
       localStorage.removeItem(PROGRESS_STORE_KEY);
     }
   } catch (_) { /* ignore */ }
+  if (typeof syncChatAuthUi === "function") {
+    try { syncChatAuthUi(); } catch (_) { /* ignore */ }
+  }
 }
 
 function authHeaders(extra) {
@@ -1830,6 +1833,171 @@ window.__movieCineNativeAuth = async function (token, username) {
   if (document.querySelector(".profile-shell")) renderProfile();
   toast("Masuk dengan Google");
 };
+
+/* ------------------------------------------------------------------ */
+/* Global chat (DOM APIs only; user text is never inserted as HTML)    */
+/* ------------------------------------------------------------------ */
+const chatPanel = document.getElementById("chat-panel");
+const chatFab = document.getElementById("chat-fab");
+const chatMessagesEl = document.getElementById("chat-messages");
+const chatStatusEl = document.getElementById("chat-status");
+const chatGuestEl = document.getElementById("chat-guest");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const chatSend = document.getElementById("chat-send");
+const chatState = { open: false, messages: [], lastId: 0, timer: null, loading: false, loaded: false };
+
+function chatTime(ts) {
+  const d = new Date(Number(ts || 0) * 1000);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+}
+
+function syncChatAuthUi() {
+  if (!chatPanel) return;
+  const canSend = Boolean(auth && auth.token);
+  if (chatGuestEl) chatGuestEl.hidden = canSend;
+  if (chatForm) chatForm.hidden = !canSend;
+}
+
+function renderChatMessages() {
+  if (!chatMessagesEl) return;
+  chatMessagesEl.textContent = "";
+  if (!chatState.messages.length) {
+    const empty = document.createElement("div");
+    empty.className = "chat-empty";
+    empty.textContent = "Belum ada pesan. Mulai chat global!";
+    chatMessagesEl.appendChild(empty);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  chatState.messages.forEach((msg) => {
+    if (!msg || !msg.id) return;
+    const own = Boolean(auth && auth.username && msg.username === auth.username);
+    const item = document.createElement("div");
+    item.className = "chat-msg" + (own ? " own" : "");
+    const meta = document.createElement("div");
+    meta.className = "chat-meta";
+    const userEl = document.createElement("strong");
+    userEl.textContent = String(msg.username || "pengguna");
+    const timeEl = document.createElement("span");
+    timeEl.textContent = chatTime(msg.created_at);
+    meta.appendChild(userEl);
+    meta.appendChild(timeEl);
+    const body = document.createElement("p");
+    body.textContent = String(msg.message || "");
+    item.appendChild(meta);
+    item.appendChild(body);
+    frag.appendChild(item);
+  });
+  chatMessagesEl.appendChild(frag);
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+}
+
+async function loadChat(refreshView = false) {
+  if (!chatState.open || chatState.loading) return;
+  chatState.loading = true;
+  try {
+    const res = await api("/api/chat?after=" + encodeURIComponent(chatState.lastId || 0));
+    const list = (res && res.messages) || [];
+    let changed = false;
+    list.forEach((msg) => {
+      if (!msg || !msg.id) return;
+      const id = Number(msg.id);
+      if (chatState.messages.some((m) => Number(m.id) === id)) return;
+      chatState.messages.push(msg);
+      if (id > chatState.lastId) chatState.lastId = id;
+      changed = true;
+    });
+    if (chatState.messages.length > 200) chatState.messages = chatState.messages.slice(-200);
+    if (changed || refreshView) renderChatMessages();
+    if (chatStatusEl) {
+      chatStatusEl.textContent = chatState.messages.length
+        ? "Chat Global • " + chatState.messages.length + " pesan"
+        : "Belum ada pesan";
+    }
+  } catch (err) {
+    if (chatStatusEl) chatStatusEl.textContent = err.message || "Gagal memuat chat";
+  } finally {
+    chatState.loading = false;
+  }
+}
+
+function setChatOpen(open) {
+  if (!chatPanel || !chatFab) return;
+  chatState.open = Boolean(open);
+  chatPanel.hidden = !chatState.open;
+  chatFab.classList.toggle("active", chatState.open);
+  if (chatState.open) {
+    syncChatAuthUi();
+    renderChatMessages();
+    loadChat(!chatState.loaded);
+    chatState.loaded = true;
+    if (chatState.timer) clearInterval(chatState.timer);
+    chatState.timer = setInterval(() => {
+      if (!document.hidden) loadChat(false);
+    }, 4000);
+    const input = document.getElementById("chat-input");
+    if (input && auth && auth.token) setTimeout(() => input.focus(), 60);
+  } else {
+    if (chatState.timer) clearInterval(chatState.timer);
+    chatState.timer = null;
+  }
+}
+
+if (chatFab) {
+  chatFab.addEventListener("click", () => setChatOpen(!chatState.open));
+}
+const chatCloseBtn = document.getElementById("chat-close");
+if (chatCloseBtn) chatCloseBtn.addEventListener("click", () => setChatOpen(false));
+const chatLoginBtn = document.getElementById("chat-login-btn");
+if (chatLoginBtn) {
+  chatLoginBtn.addEventListener("click", () => {
+    setChatOpen(false);
+    showProfile();
+  });
+}
+if (chatForm) {
+  chatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!auth || !auth.token) {
+      toast("Masuk dulu untuk ikut chat");
+      return;
+    }
+    const text = (chatInput.value || "").trim();
+    if (!text) return;
+    chatSend.disabled = true;
+    try {
+      const msg = await api("/api/chat", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ message: text }),
+      });
+      chatInput.value = "";
+      if (msg && msg.id && !chatState.messages.some((m) => Number(m.id) === Number(msg.id))) {
+        chatState.messages.push(msg);
+        if (Number(msg.id) > chatState.lastId) chatState.lastId = Number(msg.id);
+        renderChatMessages();
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        saveAuth(null);
+        cloudProgress = [];
+        syncChatAuthUi();
+      }
+      toast(err.message || "Gagal mengirim pesan");
+    } finally {
+      chatSend.disabled = false;
+      if (auth && auth.token) chatInput.focus();
+    }
+  });
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && chatState.open) loadChat(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && chatState.open) setChatOpen(false);
+});
 
 async function boot() {
   const hashAuth = readAuthHash();

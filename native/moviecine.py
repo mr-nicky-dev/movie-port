@@ -864,6 +864,15 @@ class CloudStore:
                 "CREATE INDEX IF NOT EXISTS mc_auth_attempts_ip_idx "
                 "ON mc_auth_attempts (ip, attempted_at)"
             )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS mc_chat ("
+                "id BIGSERIAL PRIMARY KEY, "
+                "user_id INTEGER NOT NULL REFERENCES mc_users(id) ON DELETE CASCADE, "
+                "message TEXT NOT NULL, created_at BIGINT NOT NULL)"
+            )
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS mc_chat_id_idx ON mc_chat (id)"
+            )
             self._schema_ready = True
 
     @staticmethod
@@ -889,6 +898,78 @@ class CloudStore:
         salt_b = salt or secrets.token_bytes(16)
         digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_b, 150000)
         return salt_b.hex(), digest.hex()
+
+    CHAT_MAX_LEN = 280
+
+    @staticmethod
+    def _clean_chat_message(value):
+        text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or ""))
+        text = re.sub(r"\s+", " ", text).strip()
+        if not text:
+            raise CloudError("Pesan tidak boleh kosong.")
+        if len(text) > CloudStore.CHAT_MAX_LEN:
+            raise CloudError(f"Pesan maksimal {CloudStore.CHAT_MAX_LEN} karakter.")
+        return text
+
+    def chat_messages(self, after_id=0):
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                if after_id and after_id > 0:
+                    cur.execute(
+                        "SELECT c.id, u.username, c.message, c.created_at FROM mc_chat c "
+                        "JOIN mc_users u ON u.id = c.user_id WHERE c.id > %s "
+                        "ORDER BY c.id ASC LIMIT 100",
+                        (int(after_id),),
+                    )
+                    rows = cur.fetchall()
+                else:
+                    cur.execute(
+                        "SELECT c.id, u.username, c.message, c.created_at FROM mc_chat c "
+                        "JOIN mc_users u ON u.id = c.user_id ORDER BY c.id DESC LIMIT 60"
+                    )
+                    rows = list(reversed(cur.fetchall()))
+            return [
+                {"id": int(r[0]), "username": r[1], "message": r[2], "created_at": int(r[3])}
+                for r in rows
+            ]
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Chat sedang tidak bisa dihubungi. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    def chat_send(self, user_id, username, value):
+        message = self._clean_chat_message(value)
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                now = int(time.time())
+                cur.execute(
+                    "SELECT COUNT(*) FROM mc_chat WHERE user_id = %s AND created_at > %s",
+                    (user_id, now - 30),
+                )
+                if cur.fetchone()[0] >= 6:
+                    raise CloudError("Terlalu cepat mengirim pesan. Tunggu sebentar.", 429)
+                cur.execute(
+                    "INSERT INTO mc_chat (user_id, message, created_at) VALUES (%s, %s, %s) "
+                    "RETURNING id",
+                    (user_id, message, now),
+                )
+                msg_id = cur.fetchone()[0]
+                cur.execute(
+                    "DELETE FROM mc_chat WHERE id <= (SELECT COALESCE(MAX(id), 0) - 1000 FROM mc_chat)"
+                )
+            return {"id": int(msg_id), "username": username, "message": message, "created_at": now}
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal mengirim pesan. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
 
     @staticmethod
     def _clean_username(payload):
@@ -2052,6 +2133,13 @@ class WebApp:
             elif path == "/api/auth/me":
                 user = self.cloud.session_user(self._token(handler))
                 _send_json(handler, {"user": user})
+            elif path == "/api/chat":
+                try:
+                    after = int((query.get("after") or ["0"])[0])
+                except ValueError:
+                    after = 0
+                after = max(0, min(after, 10**12))
+                _send_json(handler, {"messages": self.cloud.chat_messages(after)})
             elif path == "/api/progress":
                 token = self._token(handler)
                 if token:
@@ -2127,6 +2215,9 @@ class WebApp:
             elif path == "/api/auth/logout":
                 self.cloud.logout(token)
                 _send_json(handler, {"ok": True})
+            elif path == "/api/chat":
+                user = self.cloud.session_user(token)
+                _send_json(handler, self.cloud.chat_send(user["id"], user["username"], payload.get("message")))
             elif path == "/api/progress/sync":
                 user = self.cloud.session_user(token)
                 items = self.cloud.progress_sync(user["id"], payload.get("items") or [])
