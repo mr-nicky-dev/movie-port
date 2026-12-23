@@ -46,6 +46,9 @@ BOOTSTRAP_BASE = "https://ssh2.ie2y.com/"
 AES_KEY = b"0123456789123456"
 AES_IV = b"2015030120123456"
 SIGN_SECRET = "47Q8tBqO4YqrMHf4"
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 DEVICE_ENCRYPT_KEY = "Zox882LYjEn4Rqpa"
 STREAM_CK = "92b991dfcf878f362f6044f3d6e013255c0726617e4d17858890ecdab1d291c7"
 STREAM_CK_P = 0
@@ -637,7 +640,19 @@ class CloudStore:
             cur.execute(
                 "CREATE TABLE IF NOT EXISTS mc_users ("
                 "id SERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, "
-                "pw_salt TEXT NOT NULL, pw_hash TEXT NOT NULL, created_at BIGINT NOT NULL)"
+                "pw_salt TEXT, pw_hash TEXT, email TEXT, google_sub TEXT, created_at BIGINT NOT NULL)"
+            )
+            cur.execute("ALTER TABLE mc_users ALTER COLUMN pw_salt DROP NOT NULL")
+            cur.execute("ALTER TABLE mc_users ALTER COLUMN pw_hash DROP NOT NULL")
+            cur.execute("ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS email TEXT")
+            cur.execute("ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS google_sub TEXT")
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS mc_users_email_idx "
+                "ON mc_users (lower(email)) WHERE email IS NOT NULL"
+            )
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS mc_users_google_idx "
+                "ON mc_users (google_sub) WHERE google_sub IS NOT NULL"
             )
             cur.execute(
                 "CREATE TABLE IF NOT EXISTS mc_sessions ("
@@ -737,6 +752,65 @@ class CloudStore:
             raise
         except Exception as exc:
             raise CloudError("Gagal masuk. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    def google_login(self, profile):
+        sub = str((profile or {}).get("sub") or "").strip()
+        email = str((profile or {}).get("email") or "").strip().lower()
+        name = str((profile or {}).get("name") or "").strip()
+        if not sub:
+            raise CloudError("Login Google tidak mengembalikan identitas.", 400)
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                cur.execute("SELECT id, username FROM mc_users WHERE google_sub = %s", (sub,))
+                row = cur.fetchone()
+                if not row and email:
+                    cur.execute("SELECT id, username FROM mc_users WHERE lower(email) = %s", (email,))
+                    row = cur.fetchone()
+                if row:
+                    user_id, username = row
+                    cur.execute(
+                        "UPDATE mc_users SET google_sub = COALESCE(google_sub, %s), "
+                        "email = COALESCE(email, %s) WHERE id = %s",
+                        (sub, email or None, user_id),
+                    )
+                else:
+                    source = (email.split("@")[0] if email else name).lower()
+                    base = re.sub(r"[^a-z0-9_.-]", "", source) or "user"
+                    base = base[:20]
+                    if len(base) < 3:
+                        base = (base + "user")[:20]
+                    username = None
+                    user_id = None
+                    for attempt in range(8):
+                        candidate = base if attempt == 0 else (base[:14] + "-" + secrets.token_hex(2))[:24]
+                        try:
+                            cur.execute("SAVEPOINT mc_user_insert")
+                            cur.execute(
+                                "INSERT INTO mc_users (username, email, google_sub, created_at) "
+                                "VALUES (%s, %s, %s, %s) RETURNING id",
+                                (candidate, email or None, sub, int(time.time())),
+                            )
+                            user_id = cur.fetchone()[0]
+                            cur.execute("RELEASE SAVEPOINT mc_user_insert")
+                            username = candidate
+                            break
+                        except Exception as exc:
+                            if exc.__class__.__name__ == "UniqueViolation":
+                                cur.execute("ROLLBACK TO SAVEPOINT mc_user_insert")
+                                continue
+                            raise
+                    if user_id is None or username is None:
+                        raise CloudError("Gagal membuat akun Google. Coba lagi.", 500)
+                token = self._start_session(cur, user_id)
+            return {"token": token, "user": {"id": user_id, "username": username}}
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal masuk dengan Google. Coba lagi.", 502) from exc
         finally:
             conn.close()
 
@@ -958,6 +1032,147 @@ class WebApp:
             return value if isinstance(value, str) else None
         except Exception:
             return None
+
+    @classmethod
+    def _sign_oauth_state(cls, app_flag):
+        data = {"n": secrets.token_urlsafe(12), "a": bool(app_flag), "t": int(time.time())}
+        payload = base64.urlsafe_b64encode(
+            json.dumps(data, separators=(",", ":")).encode()
+        ).rstrip(b"=").decode()
+        sig = hmac.new(cls._token_key("oauth_state"), payload.encode(), hashlib.sha256).hexdigest()[:32]
+        return payload + "." + sig
+
+    @classmethod
+    def _read_oauth_state(cls, state):
+        if not state or "." not in state:
+            return None
+        payload, _, sig = state.rpartition(".")
+        expected = hmac.new(cls._token_key("oauth_state"), payload.encode(), hashlib.sha256).hexdigest()[:32]
+        if not hmac.compare_digest(sig, expected):
+            return None
+        try:
+            data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        except Exception:
+            return None
+        if int(data.get("t") or 0) < int(time.time()) - 600:
+            return None
+        return data
+
+    @staticmethod
+    def _google_config():
+        client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+        client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+        if not client_id or not client_secret:
+            raise CloudError(
+                "Login Google belum aktif. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di server.",
+                503,
+            )
+        return client_id, client_secret
+
+    @staticmethod
+    def _request_origin(handler):
+        host = handler.headers.get("Host") or "127.0.0.1:8765"
+        proto = handler.headers.get("X-Forwarded-Proto") or (
+            "http" if host.startswith(("127.0.0.1", "localhost")) else "https"
+        )
+        return f"{proto}://{host}"
+
+    @classmethod
+    def _redirect(cls, handler, location):
+        handler.send_response(302)
+        handler.send_header("Location", location)
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    def google_start(self, handler, query):
+        app_flag = (query.get("app") or [""])[0] == "1"
+        try:
+            client_id, _ = self._google_config()
+            redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip() or (
+                self._request_origin(handler) + "/api/auth/google/callback"
+            )
+            params = {
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": "openid email profile",
+                "state": self._sign_oauth_state(app_flag),
+                "prompt": "select_account",
+                "access_type": "online",
+            }
+            self._redirect(handler, GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params))
+        except CloudError as exc:
+            msg = urllib.parse.quote(str(exc))
+            target = ("moviecine://auth?error=" if app_flag else "/#auth_error=") + msg
+            self._redirect(handler, target)
+
+    def google_callback(self, handler, query):
+        state = self._read_oauth_state((query.get("state") or [""])[0])
+        app_flag = bool(state and state.get("a"))
+
+        def fail(message):
+            msg = urllib.parse.quote(message)
+            if app_flag:
+                self._redirect(handler, "moviecine://auth?error=" + msg)
+            else:
+                self._redirect(handler, "/#auth_error=" + msg)
+
+        if not state:
+            fail("Sesi login Google kedaluwarsa. Coba lagi.")
+            return
+        if (query.get("error") or [""])[0]:
+            fail("Login Google dibatalkan.")
+            return
+        code = (query.get("code") or [""])[0]
+        if not code:
+            fail("Kode login Google tidak ada.")
+            return
+        try:
+            client_id, client_secret = self._google_config()
+            redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip() or (
+                self._request_origin(handler) + "/api/auth/google/callback"
+            )
+            token_resp = requests.post(
+                GOOGLE_TOKEN_URL,
+                data={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri,
+                },
+                timeout=20,
+            )
+            if token_resp.status_code != 200:
+                raise CloudError("Gagal memverifikasi login Google.", 502)
+            access_token = token_resp.json().get("access_token")
+            if not access_token:
+                raise CloudError("Gagal memverifikasi login Google.", 502)
+            info_resp = requests.get(
+                GOOGLE_USERINFO_URL,
+                headers={"Authorization": "Bearer " + access_token},
+                timeout=20,
+            )
+            if info_resp.status_code != 200:
+                raise CloudError("Gagal membaca profil Google.", 502)
+            result = self.cloud.google_login(info_resp.json())
+            token = result["token"]
+            username = result["user"]["username"]
+            if app_flag:
+                self._redirect(
+                    handler,
+                    "moviecine://auth?" + urllib.parse.urlencode({"token": token, "username": username}),
+                )
+            else:
+                self._redirect(
+                    handler,
+                    "/#auth_token=" + urllib.parse.quote(token) + "&auth_user=" + urllib.parse.quote(username),
+                )
+        except CloudError as exc:
+            fail(str(exc))
+        except Exception:
+            fail("Login Google gagal. Coba lagi.")
 
     def _register_stream(self, vod_id, episode, url):
         """Stateless encrypted token: the upstream URL is never visible to the client."""
@@ -1217,6 +1432,10 @@ class WebApp:
                     _send_json(handler, {"error": "missing id"}, 400)
                 else:
                     _send_json(handler, self.api_detail(vid))
+            elif path == "/api/auth/google/start":
+                self.google_start(handler, query)
+            elif path == "/api/auth/google/callback":
+                self.google_callback(handler, query)
             elif path == "/api/auth/me":
                 user = self.cloud.session_user(self._token(handler))
                 _send_json(handler, {"user": user})

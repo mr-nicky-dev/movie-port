@@ -2,27 +2,40 @@ package com.mrnickydev.moviecine;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
-/** Hosts the same web UI as public/ inside a lightweight WebView. */
+import org.json.JSONObject;
+
+import java.io.File;
+
+/** Loads the hosted MovieCine site directly in a WebView with native update and Google login. */
 public class MainActivity extends Activity {
-    public static final String VERSION_NAME = "1.2.0";
+    public static final String VERSION_NAME = "1.3.0";
+    private static final String APP_URL = "https://movie.nickystore.my.id/";
+    private static final String APP_HOST = "movie.nickystore.my.id";
 
     private WebView webView;
+    private String pendingToken;
+    private String pendingUser;
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Bridge.init(this);
         ProgressStore.init(this);
-        int port = LocalProxy.start(this);
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#09090C"));
@@ -38,12 +51,159 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        // Marks the WebView so app.js can call the hosted account API directly.
         s.setUserAgentString(s.getUserAgentString() + " MovieCineApp/" + VERSION_NAME);
         webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String host = uri.getHost();
+                if (host != null && host.equalsIgnoreCase(APP_HOST)) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception ignored) { /* ignore */ }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                deliverPendingAuth();
+            }
+        });
+        webView.addJavascriptInterface(new AppBridge(), "MovieCineApp");
         setContentView(webView);
-        webView.loadUrl("http://127.0.0.1:" + port + "/");
+
+        handleAuthIntent(getIntent());
+        webView.loadUrl(APP_URL);
+        checkForUpdate(true);
+    }
+
+    /** JS bridge used by the hosted site for Google login and app updates. */
+    private final class AppBridge {
+        @JavascriptInterface
+        public String getVersion() {
+            return VERSION_NAME;
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(() -> checkForUpdate(false));
+        }
+
+        @JavascriptInterface
+        public void openGoogleLogin() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW,
+                            Uri.parse(APP_URL + "api/auth/google/start?app=1"));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this,
+                            "Tidak ada browser untuk login Google", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+        deliverPendingAuth();
+    }
+
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if (!"moviecine".equals(data.getScheme()) || !"auth".equals(data.getHost())) return;
+        String error = data.getQueryParameter("error");
+        String token = data.getQueryParameter("token");
+        if (error != null && !error.isEmpty()) {
+            Toast.makeText(this, "Login Google gagal: " + error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (token != null && !token.isEmpty()) {
+            pendingToken = token;
+            pendingUser = data.getQueryParameter("username");
+        }
+    }
+
+    private void deliverPendingAuth() {
+        if (webView == null || pendingToken == null) return;
+        final String token = pendingToken;
+        final String user = pendingUser == null ? "" : pendingUser;
+        pendingToken = null;
+        pendingUser = null;
+        String js = "(function(t,u,n){function go(){if(window.__movieCineNativeAuth)"
+                + "{window.__movieCineNativeAuth(t,u);}else if(n<40){setTimeout(go,250);}}go();})("
+                + JSONObject.quote(token) + "," + JSONObject.quote(user) + ",0);";
+        webView.evaluateJavascript(js, null);
+    }
+
+    private void checkForUpdate(boolean silent) {
+        new Thread(() -> {
+            try {
+                final UpdateChecker.UpdateInfo info = UpdateChecker.check(VERSION_NAME);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    if (info == null) {
+                        if (!silent) {
+                            Toast.makeText(this, "Aplikasi sudah versi terbaru", Toast.LENGTH_SHORT).show();
+                        }
+                        return;
+                    }
+                    showUpdateDialog(info);
+                });
+            } catch (Exception e) {
+                if (!silent) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            "Gagal cek update: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                }
+            }
+        }).start();
+    }
+
+    private void showUpdateDialog(UpdateChecker.UpdateInfo info) {
+        String notes = info.notes == null ? "" : info.notes.trim();
+        if (notes.isEmpty()) notes = "Unduh dan pasang versi terbaru?";
+        new AlertDialog.Builder(this)
+                .setTitle("Update tersedia (v" + info.version + ")")
+                .setMessage(notes)
+                .setPositiveButton("Update Sekarang", (dialog, which) -> downloadUpdate(info))
+                .setNegativeButton("Nanti", null)
+                .show();
+    }
+
+    private void downloadUpdate(UpdateChecker.UpdateInfo info) {
+        final AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle("Mengunduh update")
+                .setMessage("Menyiapkan...")
+                .setCancelable(false)
+                .create();
+        progress.show();
+        new Thread(() -> {
+            try {
+                File dest = new File(getExternalFilesDir(null), "MovieCine-update.apk");
+                UpdateChecker.download(info.url, dest, (done, total) -> {
+                    final int pct = total > 0 ? (int) Math.min(100, done * 100 / total) : 0;
+                    runOnUiThread(() -> {
+                        if (progress.isShowing()) progress.setMessage(pct + "%");
+                    });
+                });
+                runOnUiThread(() -> {
+                    if (progress.isShowing()) progress.dismiss();
+                    Bridge.installApk(MainActivity.this, dest.getAbsolutePath());
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (progress.isShowing()) progress.dismiss();
+                    Toast.makeText(MainActivity.this,
+                            "Gagal download update: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
     }
 
     @Override
@@ -52,10 +212,14 @@ public class MainActivity extends Activity {
             super.onBackPressed();
             return;
         }
+        if (webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
         webView.evaluateJavascript(
                 "(function(){"
-                + "var b=document.querySelector('[data-action=\"back-detail\"]')"
-                + "||document.querySelector('.ghost-btn[data-action=\"home\"]');"
+                + "var b=document.querySelector('[data-action=\\\"back-detail\\\"]')"
+                + "||document.querySelector('.ghost-btn[data-action=\\\"home\\\"]');"
                 + "if(b){b.click();return '1';}"
                 + "var p=document.getElementById('video');"
                 + "if(p&&!p.paused){try{p.pause();}catch(e){}return '1';}"

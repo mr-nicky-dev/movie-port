@@ -150,9 +150,8 @@ function buildProgressPayload(completed) {
 
 const PROGRESS_STORE_KEY = "moviecine-progress";
 const AUTH_KEY = "moviecine-auth";
-/* In the Android APK the page is served from 127.0.0.1, so account calls go
-   straight to the hosted API. In a normal browser, relative URLs are used. */
-const CLOUD_BASE = /MovieCineApp/i.test(navigator.userAgent) ? "https://movie-cine-two.vercel.app" : "";
+/* APK WebView sekarang memuat situs langsung, jadi API cukup pakai URL relatif. */
+const CLOUD_BASE = "";
 let auth = loadAuth();
 let cloudProgress = [];
 let authMode = "login";
@@ -1047,6 +1046,27 @@ function updateAuthModeUi() {
   if (pw) pw.autocomplete = authMode === "register" ? "new-password" : "current-password";
 }
 
+function androidCardHtml() {
+  const native = window.MovieCineApp;
+  if (!native || typeof native.checkUpdate !== "function") return "";
+  let version = "";
+  try {
+    version = native.getVersion ? String(native.getVersion()) : "";
+  } catch (_) { /* ignore */ }
+  return `
+    <div class="app-update-card">
+      <div class="app-update-info">
+        <span class="app-update-icon">📱</span>
+        <div>
+          <strong>MovieCine Android</strong>
+          <span>Versi ${esc(version || "terpasang")}</span>
+        </div>
+      </div>
+      <button class="chip-btn app-update-btn" id="app-update-btn" type="button">Cek Update</button>
+    </div>
+  `;
+}
+
 function profileLoginHtml() {
   return `
     <section class="profile-shell">
@@ -1064,8 +1084,14 @@ function profileLoginHtml() {
         </label>
         <p class="auth-error" id="auth-error" role="alert"></p>
         <button class="primary-btn auth-submit" id="auth-submit" type="submit">Masuk</button>
+        <div class="auth-divider"><span>atau</span></div>
+        <button class="google-btn" id="google-login-btn" type="button">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.5 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-2.8-.4-4.1H24v7.8h12.7c-.3 2.1-1.6 5.3-4.7 7.4l7.6 5.9c4.5-4.2 6.9-10.3 6.9-17Z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3.1-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.8-6.1Z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.6-5.9c-2 1.4-4.7 2.4-7.6 2.4-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48Z"/></svg>
+          <span>Masuk dengan Google</span>
+        </button>
         <button class="auth-switch" id="auth-switch" type="button">Belum punya akun? Daftar sekarang</button>
       </form>
+      ${androidCardHtml()}
     </section>
   `;
 }
@@ -1123,6 +1149,7 @@ function profileAccountHtml() {
         <span class="hint">${items.length} judul</span>
       </div>
       ${list}
+      ${androidCardHtml()}
     </section>
   `;
 }
@@ -1241,9 +1268,68 @@ app.addEventListener("click", (event) => {
   if (event.target.closest("#auth-sync-btn")) {
     syncLocalToCloud(false);
   }
+  if (event.target.closest("#google-login-btn")) {
+    const native = window.MovieCineApp;
+    if (native && typeof native.openGoogleLogin === "function") {
+      native.openGoogleLogin();
+    } else {
+      window.location.href = "/api/auth/google/start";
+    }
+    return;
+  }
+  if (event.target.closest("#app-update-btn")) {
+    const native = window.MovieCineApp;
+    if (native && typeof native.checkUpdate === "function") native.checkUpdate();
+  }
 });
 
+function readAuthHash() {
+  const raw = (window.location.hash || "").replace(/^#/, "");
+  if (!raw || (!raw.includes("auth_token=") && !raw.includes("auth_error="))) return null;
+  const params = new URLSearchParams(raw);
+  const result = {
+    token: params.get("auth_token") || "",
+    username: params.get("auth_user") || params.get("username") || "",
+    error: params.get("auth_error") || "",
+  };
+  try {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  } catch (_) { /* ignore */ }
+  return result;
+}
+
+/* Dipanggil WebView Android setelah login Google lewat browser sistem. */
+window.__movieCineNativeAuth = async function (token, username) {
+  if (!token) return;
+  saveAuth({ token: String(token), username: String(username || "") });
+  try {
+    const me = await api("/api/auth/me", { headers: authHeaders() });
+    if (me && me.user && me.user.username) {
+      saveAuth({ token: String(token), username: me.user.username });
+    }
+    await syncLocalToCloud(true, false);
+  } catch (_) { /* ignore */ }
+  if (document.querySelector(".profile-shell")) renderProfile();
+  toast("Masuk dengan Google");
+};
+
 async function boot() {
+  const hashAuth = readAuthHash();
+  if (hashAuth) {
+    if (hashAuth.error) {
+      toast(hashAuth.error);
+    } else if (hashAuth.token) {
+      saveAuth({ token: hashAuth.token, username: hashAuth.username });
+      try {
+        const me = await api("/api/auth/me", { headers: authHeaders() });
+        if (me && me.user && me.user.username) {
+          saveAuth({ token: hashAuth.token, username: me.user.username });
+        }
+        await syncLocalToCloud(true, false);
+        toast("Masuk dengan Google");
+      } catch (_) { /* ignore */ }
+    }
+  }
   if (auth && auth.token) {
     try {
       const me = await api(cloudUrl("/api/auth/me"), { headers: authHeaders() });

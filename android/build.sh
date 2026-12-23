@@ -117,7 +117,7 @@ ls -lh "$OUT_DIR/MovieCine-v${VERSION}.apk"
 RELEASE_REPO="${RELEASE_REPO:-mr-nicky-dev/movie-port}"
 RELEASE_TAG="${RELEASE_TAG:-android-v${VERSION}}"
 APK="$OUT_DIR/MovieCine-v${VERSION}.apk"
-NOTES="MovieCine Android v${VERSION} (Java + WebView, desain sama dengan web)."
+NOTES="MovieCine Android v${VERSION}: WebView langsung ke https://movie.nickystore.my.id/, tombol Cek Update di Profil, login Google, dan login akun."
 if ! command -v gh >/dev/null 2>&1; then
   echo "ERROR: gh tidak ditemukan. Build tidak dipublikasikan ke Releases." >&2
   exit 1

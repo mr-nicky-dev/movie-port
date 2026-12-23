@@ -2027,3 +2027,68 @@ body.player-open .player-content { min-height: 100vh; }
   .history-info { padding: 10px 12px; }
   .history-info strong { font-size: 0.92rem; }
 }
+
+/* ---------- Google login + Android update card ---------- */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 13px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.96);
+  color: #1f1f1f;
+  font-weight: 800;
+  font-size: 0.92rem;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.15s ease, filter 0.2s ease;
+}
+.google-btn:hover { transform: translateY(-1px); filter: brightness(1.03); }
+.google-btn svg { width: 20px; height: 20px; flex: 0 0 20px; }
+.app-update-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.app-update-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.app-update-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 1.2rem;
+}
+.app-update-info strong { display: block; font-size: 0.95rem; }
+.app-update-info span:not(.app-update-icon) { color: var(--muted); font-size: 0.8rem; }
+.app-update-btn { padding: 10px 18px; font-size: 0.86rem; }

@@ -51,6 +51,14 @@ Vercel untuk kunci token sendiri (opsional).
   Pakai host pooler IPv4, bukan `db.<project-ref>.supabase.co` (IPv6 saja).
   Tanpa `DATABASE_URL`, aplikasi tetap jalan dan progres tetap disimpan lokal
   di browser, tetapi tombol login akan mengembalikan pesan belum aktif.
+- Login Google memakai OAuth 2.0 server-side. Set `GOOGLE_CLIENT_ID` dan
+  `GOOGLE_CLIENT_SECRET` di Environment Variables Vercel. Di Google Cloud Console
+  (APIs & Services → Credentials → OAuth client ID → Web application), tambahkan
+  Authorized redirect URI `https://movie.nickystore.my.id/api/auth/google/callback`
+  dan `https://movie-cine-two.vercel.app/api/auth/google/callback`. Opsional set
+  `GOOGLE_REDIRECT_URI` bila ingin memaksa satu redirect URI. Setelah login,
+  callback mengarah ke `/#auth_token=...` untuk web dan `moviecine://auth?...`
+  untuk APK Android.
 - Progres tontonan tanpa login disimpan di `localStorage` browser. Setelah
   login (nama pengguna + kata sandi), progres disimpan di akun dan disinkronkan
   otomatis saat menonton, saat login di perangkat lain, dan lewat tombol
@@ -92,21 +100,25 @@ Vercel untuk kunci token sendiri (opsional).
   sana.
 - Pemutaran video penuh di browser pada deployment Vercel.
 
-## Aplikasi Android (Java + WebView, desain sama dengan web)
+## Aplikasi Android (Java + WebView)
 
 APK Android ada di folder `android/`. Aplikasi ditulis dengan **Java murni**
-tanpa library luar dan tanpa kode native. UI memakai `WebView` Android yang
-memuat aset web dari `public/` (disalin ke `android/app/src/main/assets/web/`),
-jadi tampilan dan tema sama dengan versi web. API, progres, subtitle, gambar,
-dan proxy HLS ditangani server lokal Java (`LocalProxy`) di `127.0.0.1`.
+tanpa library luar dan tanpa kode native. Mulai v1.3.0, `WebView` langsung
+memuat situs `https://movie.nickystore.my.id/`, jadi tampilan, login, dan
+pemutaran selalu sama dengan web yang terbaru. Aset lama di
+`android/app/src/main/assets/web/` tidak dipakai lagi oleh `MainActivity`.
 
 Fitur:
 - Semua tampilan web: beranda, pencarian, channel, detail serial, episode,
   pemutar sinematik, tema liquid glass, dan navigasi bawah mobile.
-- Progres tontonan disimpan di `SharedPreferences` dan `localStorage`.
-- Login akun (nama pengguna + kata sandi) lewat API Vercel untuk menyimpan
-  dan menyinkronkan riwayat tontonan di cloud, jadi data tetap ada saat ganti
-  perangkat atau browser dibersihkan.
+- Tombol **Cek Update** di halaman Profil (hanya muncul di APK) dan cek update
+otomatis saat aplikasi dibuka. Update diunduh dari GitHub Releases lalu
+dipasang lewat PackageInstaller.
+- Login Google: tombol "Masuk dengan Google" membuka browser sistem ke
+`https://movie.nickystore.my.id/api/auth/google/start?app=1`; setelah login,
+callback mengarah ke deep link `moviecine://auth?token=...` yang membawa sesi
+kembali ke WebView. Login nama pengguna + kata sandi juga tetap tersedia.
+- Progres tontonan dikelola oleh web (`localStorage` + akun cloud).
 - Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK sebagai
   asset).
 - Server HLS lokal di `127.0.0.1` (`LocalProxy`) untuk tanda tangan URL dan
