@@ -462,6 +462,9 @@ function closePlayer() {
       state.current.video.load();
     } catch (_) { /* ignore */ }
   }
+  if (state.current && typeof state.current.cleanup === "function") {
+    try { state.current.cleanup(); } catch (_) { /* ignore */ }
+  }
   if (state.hls) {
     try { state.hls.destroy(); } catch (_) { /* ignore */ }
     state.hls = null;
@@ -469,13 +472,104 @@ function closePlayer() {
   state.current = null;
 }
 
+const subtitleCueCache = {};
+const subtitleRequestCache = {};
+
+function parseVttTimestamp(value) {
+  const m = String(value || "").trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return NaN;
+  const hours = m[1] ? Number(m[1]) : 0;
+  const ms = Number((m[4] || "0").padEnd(3, "0"));
+  return hours * 3600 + Number(m[2]) * 60 + Number(m[3]) + ms / 1000;
+}
+
+function parseVttCues(text) {
+  const cues = [];
+  const blocks = String(text || "").replace(/\r\n?/g, "\n").split(/\n{2,}/);
+  for (const block of blocks) {
+    const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
+    if (!lines.length || lines[0].startsWith("WEBVTT")) continue;
+    let idx = 0;
+    if (!lines[0].includes("-->") && lines[1] && lines[1].includes("-->")) idx = 1;
+    const timing = lines[idx];
+    if (!timing || !timing.includes("-->")) continue;
+    const parts = timing.split("-->");
+    const endToken = (parts[1] || "").trim().split(/\s+/)[0];
+    const start = parseVttTimestamp(parts[0]);
+    const end = parseVttTimestamp(endToken);
+    const body = lines.slice(idx + 1).join("\n").replace(/<[^>]+>/g, "").replace(/\{[^}]+\}/g, "").trim();
+    if (!body || !isFinite(start) || !isFinite(end)) continue;
+    cues.push({ start, end, text: body });
+  }
+  cues.sort((a, b) => a.start - b.start);
+  return cues;
+}
+
+function findActiveCue(cues, time) {
+  let lo = 0;
+  let hi = cues.length - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cues[mid].start <= time) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  for (let i = idx; i >= 0 && idx - i < 4; i--) {
+    if (time < cues[i].end) return cues[i].text;
+  }
+  return "";
+}
+
+function loadSubtitleCues(url) {
+  if (subtitleCueCache[url]) return Promise.resolve(subtitleCueCache[url]);
+  if (subtitleRequestCache[url]) return subtitleRequestCache[url];
+  const run = (attempt) => {
+    const sep = url.includes("?") ? "&" : "?";
+    const target = attempt ? `${url}${sep}retry=${attempt}` : url;
+    return fetch(target)
+      .then((res) => {
+        if (!res.ok) throw new Error("subtitle " + res.status);
+        return res.text();
+      })
+      .then((text) => {
+        const cues = parseVttCues(text);
+        if (!cues.length) throw new Error("empty subtitle");
+        return cues;
+      })
+      .catch((err) => {
+        if (attempt < 2) {
+          return new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1))).then(() => run(attempt + 1));
+        }
+        throw err;
+      });
+  };
+  subtitleRequestCache[url] = run(0)
+    .then((cues) => {
+      subtitleCueCache[url] = cues;
+      return cues;
+    })
+    .then((cues) => {
+      delete subtitleRequestCache[url];
+      return cues;
+    }, (err) => {
+      delete subtitleRequestCache[url];
+      throw err;
+    });
+  return subtitleRequestCache[url];
+}
+
 function setSubtitleMode(enabled) {
   const cur = state.current;
   if (!cur) return;
   cur.subEnabled = enabled;
-  const tracks = cur.video.textTracks;
-  for (let i = 0; i < tracks.length; i++) {
-    tracks[i].mode = enabled ? "showing" : "hidden";
+  const overlay = document.getElementById("sub-overlay");
+  if (overlay) {
+    overlay.classList.toggle("hidden-sub", !enabled);
+    if (!enabled) overlay.textContent = "";
   }
   const btn = document.getElementById("sub-toggle");
   if (btn) {
@@ -532,8 +626,9 @@ function openPlayer(detail, ep) {
               ${ep.subtitle ? `<span class="quality-badge">SUB INDO</span>` : ""}
             </div>
             <video id="video" controls playsinline preload="metadata">
-              ${ep.subtitle ? `<track kind="subtitles" src="${esc(ep.subtitle)}" srclang="id" label="Bahasa Indonesia" default>` : ""}
+              ${ep.subtitle ? `<track kind="subtitles" src="${esc(ep.subtitle)}" srclang="id" label="Bahasa Indonesia">` : ""}
             </video>
+            ${ep.subtitle ? `<div id="sub-overlay" class="sub-overlay" aria-live="off"></div>` : ""}
             <div id="video-status" class="video-status">
               <span class="spinner"></span>
               <span id="video-status-text">Memuat stream...</span>
@@ -588,41 +683,78 @@ function openPlayer(detail, ep) {
   };
 
   const trackEl = video.querySelector("track");
-  if (trackEl) {
-    const baseSubSrc = trackEl.getAttribute("src") || "";
-    let subRetries = 0;
-    const dropSubtitle = () => {
-      ep.subtitle = null;
-      state.current.subEnabled = false;
-      const subBtn = document.getElementById("sub-toggle");
-      if (subBtn) subBtn.remove();
-      document.querySelectorAll(".quality-badge").forEach((badge) => {
-        if (badge.textContent.trim() === "SUB INDO") badge.remove();
-      });
-      const note = document.querySelector(".dock-note");
-      if (note) note.textContent = "Subtitle Indonesia belum tersedia untuk episode ini. Gunakan tombol 🎨 Tema untuk mengganti warna aplikasi saat menonton.";
-      toast("Subtitle Indonesia belum tersedia untuk episode ini");
-    };
-    trackEl.addEventListener("load", () => {
-      if (!state.current || state.current.video !== video) return;
-      subRetries = 0;
-      setSubtitleMode(Boolean(state.current.subEnabled));
+  const subOverlay = document.getElementById("sub-overlay");
+  const dropSubtitle = () => {
+    ep.subtitle = null;
+    if (!state.current || state.current.video !== video) return;
+    state.current.subEnabled = false;
+    const subBtn = document.getElementById("sub-toggle");
+    if (subBtn) subBtn.remove();
+    document.querySelectorAll(".quality-badge").forEach((badge) => {
+      if (badge.textContent.trim() === "SUB INDO") badge.remove();
     });
+    if (subOverlay) subOverlay.remove();
+    if (trackEl) trackEl.remove();
+    const note = document.querySelector(".dock-note");
+    if (note) note.textContent = "Subtitle Indonesia belum tersedia untuk episode ini. Gunakan tombol 🎨 Tema untuk mengganti warna aplikasi saat menonton.";
+    toast("Subtitle Indonesia belum tersedia untuk episode ini");
+  };
+
+  let subCues = null;
+  const updateSubOverlay = () => {
+    if (!state.current || state.current.video !== video || !subOverlay) return;
+    if (!state.current.subEnabled || !subCues || !subCues.length) {
+      if (subOverlay.textContent) subOverlay.textContent = "";
+      return;
+    }
+    const text = findActiveCue(subCues, video.currentTime || 0);
+    if (subOverlay.textContent !== text) subOverlay.textContent = text;
+  };
+  const loadSubs = () => {
+    if (!ep.subtitle || subCues) return;
+    const src = ep.subtitle;
+    loadSubtitleCues(src)
+      .then((cues) => {
+        if (!state.current || state.current.video !== video) return;
+        subCues = cues;
+        updateSubOverlay();
+      })
+      .catch(() => {
+        if (!state.current || state.current.video !== video) return;
+        dropSubtitle();
+      });
+  };
+
+  if (trackEl) {
     trackEl.addEventListener("error", () => {
-      if (!state.current || state.current.video !== video) return;
-      if (subRetries < 2 && baseSubSrc) {
-        subRetries += 1;
-        const retrySrc = baseSubSrc + (baseSubSrc.includes("?") ? "&" : "?") + "retry=" + subRetries;
-        setTimeout(() => {
-          if (!state.current || state.current.video !== video || !ep.subtitle) return;
-          trackEl.src = retrySrc;
-          if (trackEl.track) trackEl.track.mode = "showing";
-        }, 600 * subRetries);
-        return;
-      }
-      dropSubtitle();
+      if (trackEl.track) trackEl.track.mode = "disabled";
     });
   }
+  const fullscreenHandler = () => {
+    if (!state.current || state.current.video !== video) return;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    const nativeFs = fsEl === video || Boolean(video.webkitDisplayingFullscreen);
+    if (trackEl && trackEl.track) {
+      trackEl.track.mode = nativeFs && state.current.subEnabled ? "showing" : "disabled";
+    }
+    if (subOverlay) subOverlay.style.visibility = nativeFs ? "hidden" : "";
+  };
+  document.addEventListener("fullscreenchange", fullscreenHandler);
+  document.addEventListener("webkitfullscreenchange", fullscreenHandler);
+  video.addEventListener("webkitbeginfullscreen", fullscreenHandler);
+  video.addEventListener("webkitendfullscreen", fullscreenHandler);
+  state.current.cleanup = () => {
+    document.removeEventListener("fullscreenchange", fullscreenHandler);
+    document.removeEventListener("webkitfullscreenchange", fullscreenHandler);
+  };
+
+  const subtitleTick = () => {
+    if (!state.current || state.current.video !== video) return;
+    updateSubOverlay();
+    requestAnimationFrame(subtitleTick);
+  };
+  loadSubs();
+  requestAnimationFrame(subtitleTick);
 
   const hideStatus = () => {
     status.classList.add("hidden");
