@@ -103,9 +103,9 @@ Vercel untuk kunci token sendiri (opsional).
 ## Aplikasi Android (Java + WebView)
 
 APK Android ada di folder `android/`. Aplikasi ditulis dengan **Java murni**
-tanpa library luar dan tanpa kode native. Mulai v1.3.0, `WebView` langsung
-memuat situs `https://movie.nickystore.my.id/`, jadi tampilan, login, dan
-pemutaran selalu sama dengan web yang terbaru. Aset lama di
+tanpa library luar dan tanpa kode native. Mulai v1.3.0 (dan v1.3.1), `WebView`
+langsung memuat situs `https://movie.nickystore.my.id/`, jadi tampilan, login,
+dan pemutaran selalu sama dengan web yang terbaru. Aset lama di
 `android/app/src/main/assets/web/` tidak dipakai lagi oleh `MainActivity`.
 
 Fitur:
@@ -116,8 +116,11 @@ otomatis saat aplikasi dibuka. Update diunduh dari GitHub Releases lalu
 dipasang lewat PackageInstaller.
 - Login Google: tombol "Masuk dengan Google" membuka browser sistem ke
 `https://movie.nickystore.my.id/api/auth/google/start?app=1`; setelah login,
-callback mengarah ke deep link `moviecine://auth?token=...` yang membawa sesi
-kembali ke WebView. Login nama pengguna + kata sandi juga tetap tersedia.
+callback menampilkan halaman "Login berhasil" yang membuka deep link
+`moviecine://auth?token=...` dan membawa sesi kembali ke WebView (sesi tertunda
+disimpan sementara di SharedPreferences sampai JS web menerimanya). Login nama
+pengguna + kata sandi juga tetap tersedia dan sesinya disimpan di
+`localStorage` WebView.
 - Progres tontonan dikelola oleh web (`localStorage` + akun cloud).
 - Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK sebagai
   asset).

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -22,13 +23,15 @@ import java.io.File;
 
 /** Loads the hosted MovieCine site directly in a WebView with native update and Google login. */
 public class MainActivity extends Activity {
-    public static final String VERSION_NAME = "1.3.0";
+    public static final String VERSION_NAME = "1.3.1";
     private static final String APP_URL = "https://movie.nickystore.my.id/";
     private static final String APP_HOST = "movie.nickystore.my.id";
 
+    private static final String AUTH_PREFS = "moviecine_native_auth";
     private WebView webView;
     private String pendingToken;
     private String pendingUser;
+    private int authRetry = 0;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -74,6 +77,7 @@ public class MainActivity extends Activity {
         setContentView(webView);
 
         handleAuthIntent(getIntent());
+        restorePendingAuth();
         webView.loadUrl(APP_URL);
         checkForUpdate(true);
     }
@@ -111,6 +115,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleAuthIntent(intent);
+        restorePendingAuth();
         deliverPendingAuth();
     }
 
@@ -125,8 +130,25 @@ public class MainActivity extends Activity {
             return;
         }
         if (token != null && !token.isEmpty()) {
+            String user = data.getQueryParameter("username");
             pendingToken = token;
-            pendingUser = data.getQueryParameter("username");
+            pendingUser = user == null ? "" : user;
+            authRetry = 0;
+            getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit()
+                    .putString("token", pendingToken)
+                    .putString("username", pendingUser)
+                    .apply();
+        }
+    }
+
+    private void restorePendingAuth() {
+        if (pendingToken != null) return;
+        SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+        String token = prefs.getString("token", null);
+        if (token != null && !token.isEmpty()) {
+            pendingToken = token;
+            pendingUser = prefs.getString("username", "");
+            authRetry = 0;
         }
     }
 
@@ -134,12 +156,20 @@ public class MainActivity extends Activity {
         if (webView == null || pendingToken == null) return;
         final String token = pendingToken;
         final String user = pendingUser == null ? "" : pendingUser;
-        pendingToken = null;
-        pendingUser = null;
-        String js = "(function(t,u,n){function go(){if(window.__movieCineNativeAuth)"
-                + "{window.__movieCineNativeAuth(t,u);}else if(n<40){setTimeout(go,250);}}go();})("
-                + JSONObject.quote(token) + "," + JSONObject.quote(user) + ",0);";
-        webView.evaluateJavascript(js, null);
+        String js = "(function(t,u){if(typeof window.__movieCineNativeAuth!=='function')return 'wait';"
+                + "try{window.__movieCineNativeAuth(t,u);return 'ok';}catch(e){return 'wait';}})("
+                + JSONObject.quote(token) + "," + JSONObject.quote(user) + ");";
+        webView.evaluateJavascript(js, result -> {
+            if (result != null && result.contains("ok")) {
+                pendingToken = null;
+                pendingUser = null;
+                authRetry = 0;
+                getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().clear().apply();
+            } else if (authRetry < 60) {
+                authRetry++;
+                webView.postDelayed(this::deliverPendingAuth, 400);
+            }
+        });
     }
 
     private void checkForUpdate(boolean silent) {

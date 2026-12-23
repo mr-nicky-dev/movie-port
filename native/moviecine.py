@@ -1108,6 +1108,38 @@ class WebApp:
         handler.send_header("Content-Length", "0")
         handler.end_headers()
 
+    @staticmethod
+    def _app_return_page(handler, params):
+        """Page shown in the system browser that hands the session to the APK."""
+        deep_link = "moviecine://auth?" + urllib.parse.urlencode(params)
+        error = params.get("error")
+        title = "Login gagal" if error else "Login berhasil"
+        message = error or "Kembali ke aplikasi MovieCine..."
+        safe_link = deep_link.replace("&", "&amp;").replace('"', "&quot;")
+        html = (
+            "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            f"<title>{title}</title><style>"
+            "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
+            "background:#08080c;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;padding:24px}"
+            ".card{max-width:380px;width:100%;padding:26px 22px;border-radius:22px;text-align:center;"
+            "background:rgba(26,6,10,.65);border:1px solid rgba(255,255,255,.2);box-shadow:0 18px 45px rgba(0,0,0,.45)}"
+            "h1{margin:0 0 8px;font-size:1.35rem}p{margin:0 0 18px;color:#b9b9c9;line-height:1.5}"
+            "a{display:inline-block;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:800;"
+            "color:#fff;background:linear-gradient(135deg,#ff5661,#e50914 52%,#9e060f)}"
+            "</style></head><body><div class=\"card\">"
+            f"<h1>{title}</h1><p>{message}</p>"
+            f"<a href=\"{safe_link}\">Buka Aplikasi MovieCine</a>"
+            f"<script>setTimeout(function(){{window.location.href={json.dumps(deep_link)};}},150);</script>"
+            "</div></body></html>"
+        ).encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Content-Length", str(len(html)))
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        handler.wfile.write(html)
+
     def google_start(self, handler, query):
         app_flag = (query.get("app") or [""])[0] == "1"
         try:
@@ -1126,20 +1158,20 @@ class WebApp:
             }
             self._redirect(handler, GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params))
         except CloudError as exc:
-            msg = urllib.parse.quote(str(exc))
-            target = ("moviecine://auth?error=" if app_flag else "/#auth_error=") + msg
-            self._redirect(handler, target)
+            if app_flag:
+                self._app_return_page(handler, {"error": str(exc)})
+            else:
+                self._redirect(handler, "/#auth_error=" + urllib.parse.quote(str(exc)))
 
     def google_callback(self, handler, query):
         state = self._read_oauth_state((query.get("state") or [""])[0])
         app_flag = bool(state and state.get("a"))
 
         def fail(message):
-            msg = urllib.parse.quote(message)
             if app_flag:
-                self._redirect(handler, "moviecine://auth?error=" + msg)
+                self._app_return_page(handler, {"error": message})
             else:
-                self._redirect(handler, "/#auth_error=" + msg)
+                self._redirect(handler, "/#auth_error=" + urllib.parse.quote(message))
 
         if not state:
             fail("Sesi login Google kedaluwarsa. Coba lagi.")
@@ -1183,10 +1215,7 @@ class WebApp:
             token = result["token"]
             username = result["user"]["username"]
             if app_flag:
-                self._redirect(
-                    handler,
-                    "moviecine://auth?" + urllib.parse.urlencode({"token": token, "username": username}),
-                )
+                self._app_return_page(handler, {"token": token, "username": username})
             else:
                 self._redirect(
                     handler,
