@@ -72,9 +72,24 @@ if [ ! -s "$KEYSTORE" ]; then
   fi
   if [ ! -s "$KEYSTORE" ]; then
     rm -f "$KEYSTORE"
-    echo "ERROR: keystore tidak ditemukan dan gagal mengambil dari $KEYSTORE_REPO." >&2
-    echo "Pastikan gh sudah login sebagai mr-nicky-dev (gh auth login) atau set GH_TOKEN." >&2
-    exit 1
+    echo "==> Gagal mengambil dari $KEYSTORE_REPO; membuat keystore release baru di $KEYSTORE"
+    mkdir -p "$(dirname "$KEYSTORE")"
+    KEY_ALIAS="${KEY_ALIAS:-moviecine}"
+    KEYSTORE_PASS="${KEYSTORE_PASS:-$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)}"
+    KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
+    KEYTOOL="keytool"
+    [ -x "${JAVA_HOME:-}/bin/keytool" ] && KEYTOOL="$JAVA_HOME/bin/keytool"
+    "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
+      -keyalg RSA -keysize 2048 -validity 10000 \
+      -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
+      -dname "CN=MovieCine, O=mr-nicky-dev, C=ID" >/dev/null
+    # Simpan kredensial lokal (mode 600). Selalu cadangkan ke repo privat
+    # mr-nicky-dev/keystore setelah build.
+    printf 'KEY_ALIAS=%s\nKEYSTORE_PASS=%s\nKEY_PASS=%s\n' \
+      "$KEY_ALIAS" "$KEYSTORE_PASS" "$KEY_PASS" > "$PROPS_LOCAL"
+    chmod 600 "$KEYSTORE" "$PROPS_LOCAL" 2>/dev/null || true
+    echo "WARNING: keystore baru dibuat. Salin ke repo privat $KEYSTORE_REPO." >&2
+    echo "WARNING: APK ini beda tanda tangan dari APK lama; pengguna harus pasang ulang." >&2
   fi
 fi
 

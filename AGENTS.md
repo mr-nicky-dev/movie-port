@@ -24,6 +24,21 @@ Read and follow these rules for every change in this repository.
 - Before pushing, check the staged diff for secrets and for any identity text
   other than `mr-nicky-dev`.
 
+## Android keystore
+
+- Keystore release Android disimpan di repo privat
+  https://github.com/mr-nicky-dev/keystore (file `moviecine-release.jks` dan
+  `keystore.properties`).
+- Saat build Android, ambil keystore dan `keystore.properties` dari repo tersebut
+  lebih dulu.
+- Jika pengambilan dari repo tersebut berhasil, wajib pakai keystore itu agar APK
+  baru bisa memperbarui APK yang sudah terpasang.
+- Jika saat build keystore tidak bisa diambil dari repo tersebut, agen AI boleh
+  membuat keystore release baru (alias dan sandi acak), lalu menyimpannya ke repo
+  privat https://github.com/mr-nicky-dev/keystore. Catat bahwa APK dengan keystore
+  baru tidak bisa memperbarui APK lama tanpa pasang ulang.
+- Jangan pernah menaruh keystore, sandi, atau isinya di repo publik, commit, atau chat.
+
 ## Scope
 
 - Never run the Android APK through an emulator or full emulation on Linux.
