@@ -873,6 +873,17 @@ class CloudStore:
             cur.execute(
                 "CREATE INDEX IF NOT EXISTS mc_chat_id_idx ON mc_chat (id)"
             )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS mc_comments ("
+                "id BIGSERIAL PRIMARY KEY, "
+                "vod_id TEXT NOT NULL, episode INTEGER NOT NULL, "
+                "user_id INTEGER NOT NULL REFERENCES mc_users(id) ON DELETE CASCADE, "
+                "message TEXT NOT NULL, created_at BIGINT NOT NULL)"
+            )
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS mc_comments_ep_idx "
+                "ON mc_comments (vod_id, episode, id)"
+            )
             self._schema_ready = True
 
     @staticmethod
@@ -968,6 +979,73 @@ class CloudStore:
             raise
         except Exception as exc:
             raise CloudError("Gagal mengirim pesan. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    COMMENT_MAX_LEN = 500
+
+    @staticmethod
+    def _clean_comment_message(value):
+        text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or ""))
+        text = re.sub(r"\s+", " ", text).strip()
+        if not text:
+            raise CloudError("Komentar tidak boleh kosong.")
+        if len(text) > CloudStore.COMMENT_MAX_LEN:
+            raise CloudError(f"Komentar maksimal {CloudStore.COMMENT_MAX_LEN} karakter.")
+        return text
+
+    def comments_list(self, vod_id, episode):
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                cur.execute(
+                    "SELECT c.id, u.username, c.message, c.created_at FROM mc_comments c "
+                    "JOIN mc_users u ON u.id = c.user_id "
+                    "WHERE c.vod_id = %s AND c.episode = %s ORDER BY c.id ASC LIMIT 150",
+                    (vod_id, int(episode)),
+                )
+                rows = cur.fetchall()
+            return [
+                {"id": int(r[0]), "username": r[1], "message": r[2], "created_at": int(r[3])}
+                for r in rows
+            ]
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Komentar sedang tidak bisa dihubungi. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    def comment_add(self, user_id, username, vod_id, episode, value):
+        message = self._clean_comment_message(value)
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                now = int(time.time())
+                cur.execute(
+                    "SELECT COUNT(*) FROM mc_comments WHERE user_id = %s AND created_at > %s",
+                    (user_id, now - 30),
+                )
+                if cur.fetchone()[0] >= 5:
+                    raise CloudError("Terlalu cepat mengirim komentar. Tunggu sebentar.", 429)
+                cur.execute(
+                    "INSERT INTO mc_comments (vod_id, episode, user_id, message, created_at) "
+                    "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                    (vod_id, int(episode), user_id, message, now),
+                )
+                cid = cur.fetchone()[0]
+                cur.execute(
+                    "DELETE FROM mc_comments WHERE vod_id = %s AND episode = %s AND id <= "
+                    "(SELECT COALESCE(MAX(id), 0) - 500 FROM mc_comments WHERE vod_id = %s AND episode = %s)",
+                    (vod_id, int(episode), vod_id, int(episode)),
+                )
+            return {"id": int(cid), "username": username, "message": message, "created_at": now}
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal mengirim komentar. Coba lagi.", 502) from exc
         finally:
             conn.close()
 
@@ -2140,6 +2218,16 @@ class WebApp:
                     after = 0
                 after = max(0, min(after, 10**12))
                 _send_json(handler, {"messages": self.cloud.chat_messages(after)})
+            elif path == "/api/comments":
+                vid = (query.get("vod_id") or [""])[0].strip()
+                try:
+                    ep = int((query.get("episode") or ["0"])[0])
+                except ValueError:
+                    ep = 0
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", vid or "") or ep < 1 or ep > 100000:
+                    _send_json(handler, {"error": "invalid episode"}, 400)
+                else:
+                    _send_json(handler, {"comments": self.cloud.comments_list(vid, ep)})
             elif path == "/api/progress":
                 token = self._token(handler)
                 if token:
@@ -2218,6 +2306,18 @@ class WebApp:
             elif path == "/api/chat":
                 user = self.cloud.session_user(token)
                 _send_json(handler, self.cloud.chat_send(user["id"], user["username"], payload.get("message")))
+            elif path == "/api/comments":
+                user = self.cloud.session_user(token)
+                vid = str(payload.get("vod_id") or "").strip()
+                try:
+                    ep = int(payload.get("episode") or 0)
+                except (TypeError, ValueError):
+                    ep = 0
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", vid):
+                    raise CloudError("Film tidak valid.", 400)
+                if ep < 1 or ep > 100000:
+                    raise CloudError("Episode tidak valid.", 400)
+                _send_json(handler, self.cloud.comment_add(user["id"], user["username"], vid, ep, payload.get("message")))
             elif path == "/api/progress/sync":
                 user = self.cloud.session_user(token)
                 items = self.cloud.progress_sync(user["id"], payload.get("items") or [])

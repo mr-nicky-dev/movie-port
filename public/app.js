@@ -714,6 +714,7 @@ function openPlayer(detail, ep) {
           <div class="player-tools">
             <button class="chip-btn theme-cycle-btn" type="button" data-action="theme-cycle" title="Ganti tema warna">🎨 Tema</button>
             <button class="chip-btn" id="player-fs-btn" type="button" data-action="player-fullscreen" title="Layar penuh">⛶ Layar Penuh</button>
+            <button class="chip-btn" type="button" data-action="scroll-comments" title="Komentar episode">💬 Komentar</button>
             ${ep.subtitle ? `<button class="chip-btn active" id="sub-toggle" type="button" data-action="toggle-sub">Sub Indo: Aktif</button>` : ""}
             ${nextEp ? `<button class="chip-btn next-chip" type="button" data-action="next-ep">Episode Berikutnya →</button>` : ""}
           </div>
@@ -761,6 +762,22 @@ function openPlayer(detail, ep) {
             </button>
           ` : ""}
         </div>
+
+        <section class="comments-section" id="comments-section" data-vod-id="${esc(detail.id)}" data-episode="${esc(ep.episode)}">
+          <div class="comments-head">
+            <h3>💬 Komentar Episode ${esc(ep.episode)}</h3>
+            <span class="comments-count" id="comments-count">Memuat...</span>
+          </div>
+          <div class="comments-list" id="comments-list"></div>
+          <div class="comments-guest" id="comments-guest" ${auth && auth.token ? "hidden" : ""}>
+            <span>Masuk dulu untuk menulis komentar di episode ini.</span>
+            <button type="button" id="comments-login-btn">Buka Profil</button>
+          </div>
+          <form class="comments-form" id="comment-form" autocomplete="off" ${auth && auth.token ? "" : "hidden"}>
+            <input id="comment-input" type="text" maxlength="500" placeholder="Tulis komentar untuk episode ini..." aria-label="Komentar episode">
+            <button type="submit" id="comment-send">Kirim</button>
+          </form>
+        </section>
       </div>
     </section>
   `;
@@ -880,6 +897,7 @@ function openPlayer(detail, ep) {
   };
 
   loadSubs();
+  loadEpisodeComments(detail.id, ep.episode);
 
   const hideStatus = () => {
     status.classList.add("hidden");
@@ -1480,6 +1498,12 @@ app.addEventListener("click", (event) => {
     togglePlayerFullscreen();
     return;
   }
+  if (action === "scroll-comments") {
+    if (document.body.classList.contains("player-fs")) togglePlayerFullscreen(false);
+    const box = document.getElementById("comments-section");
+    if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   if (action === "theme-cycle") {
     cycleTheme();
     return;
@@ -1786,6 +1810,7 @@ async function logoutAuth() {
 /* Delegated events for the dynamically rendered profile page. */
 app.addEventListener("submit", (event) => {
   if (event.target && event.target.id === "auth-form") submitAuth(event);
+  if (event.target && event.target.id === "comment-form") submitEpisodeComment(event);
 });
 app.addEventListener("click", (event) => {
   if (event.target.closest("#auth-switch")) {
@@ -1870,6 +1895,124 @@ window.__movieCineNativeAuth = async function (token, username) {
   if (document.querySelector(".profile-shell")) renderProfile();
   toast("Masuk dengan Google");
 };
+
+/* ------------------------------------------------------------------ */
+/* Episode comments (DOM APIs only; user text is never inserted as HTML)*/
+/* ------------------------------------------------------------------ */
+const commentsState = { key: "", items: [] };
+
+function renderEpisodeComments() {
+  const listEl = document.getElementById("comments-list");
+  const countEl = document.getElementById("comments-count");
+  if (!listEl) return;
+  listEl.textContent = "";
+  if (countEl) countEl.textContent = commentsState.items.length + " komentar";
+  if (!commentsState.items.length) {
+    const empty = document.createElement("div");
+    empty.className = "comments-empty";
+    empty.textContent = "Belum ada komentar untuk episode ini. Jadi yang pertama!";
+    listEl.appendChild(empty);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  commentsState.items.forEach((c) => {
+    if (!c || !c.id) return;
+    const own = Boolean(auth && auth.username && c.username === auth.username);
+    const item = document.createElement("div");
+    item.className = "comment-item" + (own ? " own" : "");
+    const meta = document.createElement("div");
+    meta.className = "comment-meta";
+    const userEl = document.createElement("strong");
+    userEl.textContent = String(c.username || "pengguna");
+    const timeEl = document.createElement("span");
+    timeEl.textContent = chatTime(c.created_at);
+    meta.appendChild(userEl);
+    meta.appendChild(timeEl);
+    const body = document.createElement("p");
+    body.textContent = String(c.message || "");
+    item.appendChild(meta);
+    item.appendChild(body);
+    frag.appendChild(item);
+  });
+  listEl.appendChild(frag);
+}
+
+async function loadEpisodeComments(vodId, episode) {
+  const key = String(vodId) + ":" + String(episode);
+  commentsState.key = key;
+  commentsState.items = [];
+  const listEl = document.getElementById("comments-list");
+  const countEl = document.getElementById("comments-count");
+  if (!listEl) return;
+  listEl.textContent = "";
+  const loading = document.createElement("div");
+  loading.className = "comments-empty";
+  loading.textContent = "Memuat komentar...";
+  listEl.appendChild(loading);
+  if (countEl) countEl.textContent = "Memuat...";
+  try {
+    const res = await api(
+      "/api/comments?vod_id=" + encodeURIComponent(vodId) + "&episode=" + encodeURIComponent(episode)
+    );
+    if (commentsState.key !== key) return;
+    commentsState.items = (res && res.comments) || [];
+    renderEpisodeComments();
+  } catch (err) {
+    if (commentsState.key !== key) return;
+    listEl.textContent = "";
+    const error = document.createElement("div");
+    error.className = "comments-empty";
+    error.textContent = err.message || "Gagal memuat komentar.";
+    listEl.appendChild(error);
+    if (countEl) countEl.textContent = "";
+  }
+}
+
+async function submitEpisodeComment(event) {
+  event.preventDefault();
+  const section = document.getElementById("comments-section");
+  const input = document.getElementById("comment-input");
+  const send = document.getElementById("comment-send");
+  if (!section || !input || !send) return;
+  if (!auth || !auth.token) {
+    toast("Masuk dulu untuk menulis komentar");
+    return;
+  }
+  const text = (input.value || "").trim();
+  if (!text) return;
+  const vodId = section.getAttribute("data-vod-id") || "";
+  const episode = Number(section.getAttribute("data-episode") || 0);
+  const key = String(vodId) + ":" + String(episode);
+  send.disabled = true;
+  try {
+    const comment = await api("/api/comments", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ vod_id: vodId, episode: episode, message: text }),
+    });
+    input.value = "";
+    if (comment && comment.id && commentsState.key === key && !commentsState.items.some((c) => Number(c.id) === Number(comment.id))) {
+      commentsState.items.push(comment);
+      renderEpisodeComments();
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      saveAuth(null);
+      cloudProgress = [];
+    }
+    toast(err.message || "Gagal mengirim komentar");
+  } finally {
+    send.disabled = false;
+    if (auth && auth.token) input.focus();
+  }
+}
+
+app.addEventListener("click", (event) => {
+  if (event.target.closest("#comments-login-btn")) {
+    closePlayer();
+    showProfile();
+  }
+});
 
 /* ------------------------------------------------------------------ */
 /* Global chat (DOM APIs only; user text is never inserted as HTML)    */
