@@ -1127,6 +1127,7 @@ class WebApp:
         self.streams = {}
         self.stream_lock = threading.Lock()
         self.subtitle_cache = {}
+        self.subtitle_misses = {}
         self.api_lock = threading.Lock()
         self.ws_key = derive_ws_key()
         self.httpd = None
@@ -1730,30 +1731,46 @@ class WebApp:
             except Exception:
                 pass
 
-    def _fetch_subf2m(self, url, referer=None, timeout=20):
+    def _fetch_subf2m(self, url, referer=None, timeout=20, retries=2, params=None):
         headers = {"User-Agent": SUBF2M_UA, "Accept-Language": "id-ID,id;q=0.9,en;q=0.8"}
         if referer:
             headers["Referer"] = referer
-        return requests.get(url, headers=headers, timeout=timeout)
+        last_resp = None
+        last_exc = None
+        for attempt in range(max(1, retries)):
+            try:
+                resp = requests.get(url, headers=headers, params=params, timeout=timeout)
+            except Exception as exc:
+                last_exc = exc
+            else:
+                if resp.status_code not in (429, 500, 502, 503, 504):
+                    return resp
+                last_resp = resp
+            if attempt + 1 < retries:
+                time.sleep(0.4 * (attempt + 1))
+        if last_resp is not None:
+            return last_resp
+        raise last_exc
 
     def _remote_subtitle(self, vod_id, episode, title):
         """Find Indonesian subtitles from Subf2m for an episode (cached in memory)."""
         cache_key = (str(vod_id), int(episode))
         if cache_key in self.subtitle_cache:
             return self.subtitle_cache[cache_key]
+        missed_at = self.subtitle_misses.get(cache_key)
+        if missed_at is not None and time.time() - missed_at < 30:
+            return None
         base_title, season = title_season(title)
         try:
-            sr = requests.get(
+            sr = self._fetch_subf2m(
                 SUBF2M_BASE + "/subtitles/searchbytitle",
                 params={"query": base_title},
-                headers={"User-Agent": SUBF2M_UA, "Accept-Language": "id-ID,id;q=0.9,en;q=0.8"},
-                timeout=15,
+                timeout=12,
+                retries=2,
             )
         except Exception:
-            self.subtitle_cache[cache_key] = None
             return None
         if sr.status_code != 200:
-            self.subtitle_cache[cache_key] = None
             return None
 
         links = re.findall(
@@ -1779,16 +1796,21 @@ class WebApp:
         )
         candidates = [c for c in candidates if _title_score(c[1]) > 0][:4]
 
+        deadline = time.time() + 45
         picked_entries = []
         for slug_path, label in candidates:
+            if time.time() > deadline:
+                break
             for page in (1, 2):
+                if time.time() > deadline:
+                    break
                 try:
                     page_resp = self._fetch_subf2m(
                         f"{SUBF2M_BASE}{slug_path}/indonesian",
-                        timeout=15,
+                        timeout=10,
                     ) if page == 1 else self._fetch_subf2m(
                         f"{SUBF2M_BASE}{slug_path}/indonesian?page={page}",
-                        timeout=15,
+                        timeout=10,
                     )
                 except Exception:
                     break
@@ -1821,9 +1843,11 @@ class WebApp:
 
         picked_entries.sort(key=lambda item: item[0], reverse=True)
         for score, link_path, rel_name in picked_entries[:6]:
+            if time.time() > deadline:
+                return None
             referer = SUBF2M_BASE + link_path
             try:
-                dl = self._fetch_subf2m(referer + "/download", referer=referer, timeout=25)
+                dl = self._fetch_subf2m(referer + "/download", referer=referer, timeout=12, retries=2)
             except Exception:
                 continue
             if dl.status_code != 200 or not dl.content:
@@ -1841,8 +1865,9 @@ class WebApp:
                 vtt = subtitle_text_to_vtt("sub.srt", content)
             if vtt and len(vtt) > 30:
                 self.subtitle_cache[cache_key] = vtt
+                self.subtitle_misses.pop(cache_key, None)
                 return vtt
-        self.subtitle_cache[cache_key] = None
+        self.subtitle_misses[cache_key] = time.time()
         return None
 
     def _serve_subtitle(self, handler, vod_id, episode):
@@ -1861,12 +1886,16 @@ class WebApp:
             if vtt:
                 body = vtt.encode("utf-8")
         if not body:
-            handler.send_error(404)
+            handler.send_response(404)
+            handler.send_header("Content-Type", "text/plain; charset=utf-8")
+            handler.send_header("Content-Length", "0")
+            handler.send_header("Cache-Control", "no-store")
+            handler.end_headers()
             return
         handler.send_response(200)
         handler.send_header("Content-Type", "text/vtt; charset=utf-8")
         handler.send_header("Content-Length", str(len(body)))
-        handler.send_header("Cache-Control", "public, max-age=3600")
+        handler.send_header("Cache-Control", "public, max-age=86400")
         handler.end_headers()
         handler.wfile.write(body)
 

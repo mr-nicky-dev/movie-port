@@ -589,8 +589,9 @@ function openPlayer(detail, ep) {
 
   const trackEl = video.querySelector("track");
   if (trackEl) {
-    trackEl.addEventListener("error", () => {
-      if (!state.current || state.current.video !== video) return;
+    const baseSubSrc = trackEl.getAttribute("src") || "";
+    let subRetries = 0;
+    const dropSubtitle = () => {
       ep.subtitle = null;
       state.current.subEnabled = false;
       const subBtn = document.getElementById("sub-toggle");
@@ -601,6 +602,25 @@ function openPlayer(detail, ep) {
       const note = document.querySelector(".dock-note");
       if (note) note.textContent = "Subtitle Indonesia belum tersedia untuk episode ini. Gunakan tombol 🎨 Tema untuk mengganti warna aplikasi saat menonton.";
       toast("Subtitle Indonesia belum tersedia untuk episode ini");
+    };
+    trackEl.addEventListener("load", () => {
+      if (!state.current || state.current.video !== video) return;
+      subRetries = 0;
+      setSubtitleMode(Boolean(state.current.subEnabled));
+    });
+    trackEl.addEventListener("error", () => {
+      if (!state.current || state.current.video !== video) return;
+      if (subRetries < 2 && baseSubSrc) {
+        subRetries += 1;
+        const retrySrc = baseSubSrc + (baseSubSrc.includes("?") ? "&" : "?") + "retry=" + subRetries;
+        setTimeout(() => {
+          if (!state.current || state.current.video !== video || !ep.subtitle) return;
+          trackEl.src = retrySrc;
+          if (trackEl.track) trackEl.track.mode = "showing";
+        }, 600 * subRetries);
+        return;
+      }
+      dropSubtitle();
     });
   }
 
