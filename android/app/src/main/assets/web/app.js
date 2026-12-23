@@ -898,6 +898,8 @@ function openPlayer(detail, ep) {
 
   loadSubs();
   loadEpisodeComments(detail.id, ep.episode);
+  const commentFormEl = document.getElementById("comment-form");
+  if (commentFormEl) commentFormEl.addEventListener("submit", submitEpisodeComment);
 
   const hideStatus = () => {
     status.classList.add("hidden");
@@ -1810,7 +1812,6 @@ async function logoutAuth() {
 /* Delegated events for the dynamically rendered profile page. */
 app.addEventListener("submit", (event) => {
   if (event.target && event.target.id === "auth-form") submitAuth(event);
-  if (event.target && event.target.id === "comment-form") submitEpisodeComment(event);
 });
 app.addEventListener("click", (event) => {
   if (event.target.closest("#auth-switch")) {
@@ -2011,6 +2012,19 @@ app.addEventListener("click", (event) => {
   if (event.target.closest("#comments-login-btn")) {
     closePlayer();
     showProfile();
+  }
+});
+
+/* Keep the comment field visible above the Android keyboard. */
+document.addEventListener("focusin", (event) => {
+  const target = event.target;
+  if (!target || typeof target.closest !== "function") return;
+  if (target.id === "comment-input" || target.id === "chat-input") {
+    setTimeout(() => {
+      try {
+        target.scrollIntoView({ block: "center", behavior: "smooth" });
+      } catch (_) { /* ignore */ }
+    }, 250);
   }
 });
 
