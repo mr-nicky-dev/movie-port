@@ -23,6 +23,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
 /** Local HTTP server for the web UI, API JSON, HLS proxy and subtitles. */
 public final class LocalProxy {
     private static volatile int port = 0;
@@ -83,29 +89,62 @@ public final class LocalProxy {
         return wsKey;
     }
 
+    private static final long STREAM_TTL = 24 * 3600L;
+    private static final long IMAGE_TTL = 0L; // image tokens do not expire
+
+    private static byte[] tokenKey(String purpose) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        return md.digest((key() + ":" + purpose).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String seal(String purpose, String value, long ttlSeconds) {
+        try {
+            byte[] nonce = new byte[12];
+            new SecureRandom().nextBytes(nonce);
+            long exp = ttlSeconds <= 0 ? 0L : System.currentTimeMillis() / 1000L + ttlSeconds;
+            String payload = exp + "|" + value;
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(tokenKey(purpose), "AES"),
+                    new GCMParameterSpec(128, nonce));
+            byte[] ct = c.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            byte[] out = new byte[nonce.length + ct.length];
+            System.arraycopy(nonce, 0, out, 0, nonce.length);
+            System.arraycopy(ct, 0, out, nonce.length, ct.length);
+            return Base64.encodeToString(out, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String open(String purpose, String token) {
+        if (token == null || token.isEmpty() || token.length() > 4096) return null;
+        try {
+            byte[] raw = Base64.decode(token, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            if (raw.length < 13) return null;
+            byte[] nonce = new byte[12];
+            System.arraycopy(raw, 0, nonce, 0, 12);
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(tokenKey(purpose), "AES"),
+                    new GCMParameterSpec(128, nonce));
+            byte[] pt = c.doFinal(raw, 12, raw.length - 12);
+            String payload = new String(pt, StandardCharsets.UTF_8);
+            int bar = payload.indexOf('|');
+            if (bar <= 0) return null;
+            long exp = Long.parseLong(payload.substring(0, bar));
+            if (exp != 0L && exp < System.currentTimeMillis() / 1000L) return null;
+            return payload.substring(bar + 1);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String tokenFor(String upstream) {
-        String raw = Base64.encodeToString(upstream.getBytes(StandardCharsets.UTF_8),
-                Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-        String sig = ApiClient.hmacHex(key(), raw).substring(0, 16);
-        return raw + "." + sig;
+        return seal("stream", upstream, STREAM_TTL);
     }
 
     private static String decodeToken(String token) {
-        int dot = token.lastIndexOf('.');
-        if (dot <= 0) return null;
-        String raw = token.substring(0, dot);
-        String sig = token.substring(dot + 1);
-        String expected = ApiClient.hmacHex(key(), raw).substring(0, 16);
-        if (!sig.equals(expected)) return null;
-        try {
-            int pad = (4 - raw.length() % 4) % 4;
-            StringBuilder sb = new StringBuilder(raw);
-            for (int i = 0; i < pad; i++) sb.append('=');
-            byte[] bytes = Base64.decode(sb.toString(),
-                    Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-            String url = new String(bytes, StandardCharsets.UTF_8);
-            if (url.startsWith("http://") || url.startsWith("https://")) return url;
-        } catch (Exception ignored) {}
+        String url = open("stream", token);
+        if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) return url;
         return null;
     }
 
@@ -235,11 +274,8 @@ public final class LocalProxy {
     // ------------------------------------------------------------------
     private static String picUrl(String pic) {
         if (pic == null || pic.isEmpty()) return "";
-        try {
-            return "/api/image?url=" + URLEncoder.encode(pic, "UTF-8");
-        } catch (Exception e) {
-            return pic;
-        }
+        String token = seal("image", pic, IMAGE_TTL);
+        return token == null ? "" : "/api/image?t=" + token;
     }
 
     private static JSONObject videoJson(ApiClient.VideoItem v) {
@@ -509,9 +545,10 @@ public final class LocalProxy {
                 return;
             }
             if ("/api/image".equals(pathOnly)) {
-                String url = params.containsKey("url") ? params.get("url") : "";
-                if (url.isEmpty()) {
-                    respond(out, 400, "text/plain", null, "missing url".getBytes(StandardCharsets.UTF_8), head);
+                String token = params.containsKey("t") ? params.get("t") : "";
+                String url = open("image", token);
+                if (url == null || url.isEmpty()) {
+                    respond(out, 403, "text/plain", null, "forbidden".getBytes(StandardCharsets.UTF_8), head);
                     return;
                 }
                 String host;

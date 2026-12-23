@@ -60,6 +60,14 @@ Vercel untuk kunci token sendiri (opsional).
   jadi segmen yang lebih besar dari itu akan gagal. Segmen uji `0000.ts`
   berukuran ~435 KB.
 - File subtitle ikut dibawa lewat `includeFiles` di `vercel.json`.
+- Token stream dan token gambar dienkripsi AES-GCM di server (`MOVIECINE_TOKEN_SECRET`
+  atau kunci turunan bawaan). URL sumber upstream tidak pernah dikirim ke
+  browser/klien; klien hanya menerima path `/stream/<token>/playlist.m3u8`,
+  `/stream/<token>/seg/...`, dan `/api/image?t=<token>`. Token stream kedaluwarsa
+  setelah 24 jam dan token yang diubah ditolak (404/403). Parameter lama
+  `/api/image?url=` sudah diblokir. Ini menyembunyikan sumber data, tetapi tidak
+  bisa mencegah pengguna merekam layar atau mengunduh video yang memang dikirim
+  untuk diputar (perlu DRM untuk pencegahan penuh).
 
 ### Yang sudah diuji (lokal)
 
@@ -68,6 +76,11 @@ Vercel untuk kunci token sendiri (opsional).
   `0000.ts` (200, `video/mp2t`, 434656 byte).
 - `native/moviecine.py serve` tetap menyajikan `/`, `/app.js`, `/style.css`,
   `/hls.min.js`, dan `/api/home` setelah frontend pindah ke `public/`.
+- Keamanan token stream/gambar: token tidak bisa didekode balik ke URL upstream
+  (base64 tidak berisi `http`), detail film dan playlist bersih dari host
+  upstream, token stream kedaluwarsa ditolak, token diubah ditolak (404), token
+  lintas jenis ditolak, `/api/image?url=` diblokir (403), gambar lewat token
+  `?t=` tetap 200, dan segmen video tetap 200.
 - Login cloud (dengan `DATABASE_URL` Supabase pooler): register, login,
   `/api/auth/me`, logout, simpan progres (`POST /api/progress`), daftar progres
   (`GET /api/progress`), dan sinkron (`POST /api/progress/sync`) di server lokal

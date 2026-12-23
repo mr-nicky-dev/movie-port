@@ -61,11 +61,11 @@ def _run(method):
             web.handle_post(handler)
         else:
             web.handle_get(handler)
-    except Exception as exc:  # keep the same JSON error shape as the local server
+    except Exception:  # keep the same JSON error shape as the local server
         handler.status = 502
         handler._headers = [("Content-Type", "application/json; charset=utf-8")]
         handler.wfile = io.BytesIO(
-            ('{"error": ' + __import__("json").dumps(str(exc)) + "}").encode("utf-8")
+            b'{"error": "Layanan sedang sibuk. Coba lagi."}'
         )
     skip = {"content-length", "transfer-encoding", "connection"}
     headers = [(k, v) for k, v in handler._headers if k.lower() not in skip]

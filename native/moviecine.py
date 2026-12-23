@@ -899,9 +899,11 @@ class WebApp:
         self.ws_key = derive_ws_key()
         self.httpd = None
 
-    @staticmethod
-    def _img(url):
-        return "/api/image?url=" + urllib.parse.quote(url, safe="") if url else ""
+    STREAM_TOKEN_TTL = 24 * 3600
+    IMAGE_TOKEN_TTL = None  # image tokens do not expire (history thumbnails stay valid)
+
+    def _img(self, url):
+        return "/api/image?t=" + self._seal("image", url, self.IMAGE_TOKEN_TTL) if url else ""
 
     def _normalize(self, videos):
         out = []
@@ -924,25 +926,46 @@ class WebApp:
             value = derive_ws_key()
         return value.encode()
 
-    def _register_stream(self, vod_id, episode, url):
-        """Stateless token: the upstream URL travels inside the token."""
-        raw = base64.urlsafe_b64encode(url.encode()).rstrip(b"=").decode()
-        sig = hmac.new(self._stream_secret(), raw.encode(), hashlib.sha256).hexdigest()[:16]
-        return f"{raw}.{sig}"
+    @classmethod
+    def _token_key(cls, purpose):
+        return hashlib.sha256(cls._stream_secret() + b":" + purpose.encode()).digest()
 
-    def _get_stream(self, token):
-        if "." not in token:
-            return None
-        raw, _, sig = token.rpartition(".")
-        expected = hmac.new(self._stream_secret(), raw.encode(), hashlib.sha256).hexdigest()[:16]
-        if not hmac.compare_digest(sig, expected):
+    @classmethod
+    def _seal(cls, purpose, value, ttl):
+        """Encrypt a value into an opaque, expiring token (AES-GCM)."""
+        expires = 0 if ttl is None else int(time.time()) + int(ttl)
+        body = json.dumps({"v": value, "e": expires}, separators=(",", ":")).encode()
+        cipher = AES.new(cls._token_key(purpose), AES.MODE_GCM, nonce=secrets.token_bytes(12))
+        ct, tag = cipher.encrypt_and_digest(body)
+        return base64.urlsafe_b64encode(cipher.nonce + tag + ct).rstrip(b"=").decode()
+
+    @classmethod
+    def _open(cls, purpose, token):
+        """Decrypt and validate a sealed token. Returns None when invalid or expired."""
+        if not token or len(token) > 4096:
             return None
         try:
-            padded = raw + "=" * (-len(raw) % 4)
-            url = base64.urlsafe_b64decode(padded.encode()).decode()
+            raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+            if len(raw) < 29:
+                return None
+            nonce, tag, ct = raw[:12], raw[12:28], raw[28:]
+            cipher = AES.new(cls._token_key(purpose), AES.MODE_GCM, nonce=nonce)
+            data = json.loads(cipher.decrypt_and_verify(ct, tag).decode("utf-8"))
+            expires = int(data.get("e") or 0)
+            if expires and expires < int(time.time()):
+                return None
+            value = data.get("v")
+            return value if isinstance(value, str) else None
         except Exception:
             return None
-        if not url.startswith(("http://", "https://")):
+
+    def _register_stream(self, vod_id, episode, url):
+        """Stateless encrypted token: the upstream URL is never visible to the client."""
+        return self._seal("stream", url, self.STREAM_TOKEN_TTL)
+
+    def _get_stream(self, token):
+        url = self._open("stream", token)
+        if not url or not url.startswith(("http://", "https://")):
             return None
         return {"url": url, "base": url.split("?", 1)[0].rsplit("/", 1)[0]}
 
@@ -1206,9 +1229,9 @@ class WebApp:
                     items = self.progress.all()
                 _send_json(handler, {"items": items})
             elif path == "/api/image":
-                url = (query.get("url") or [""])[0]
+                url = self._open("image", (query.get("t") or [""])[0])
                 if not url:
-                    handler.send_error(400)
+                    handler.send_error(403)
                 else:
                     self._serve_image(handler, url)
             elif path.startswith("/api/subtitle/"):
@@ -1233,10 +1256,10 @@ class WebApp:
                 handler.send_error(404)
         except CloudError as exc:
             _send_json(handler, {"error": str(exc)}, exc.status)
-        except ApiError as exc:
-            _send_json(handler, {"error": str(exc)}, 502)
-        except Exception as exc:
-            _send_json(handler, {"error": str(exc)}, 502)
+        except ApiError:
+            _send_json(handler, {"error": "Layanan sedang sibuk. Coba lagi."}, 502)
+        except Exception:
+            _send_json(handler, {"error": "Layanan sedang sibuk. Coba lagi."}, 502)
 
     def handle_post(self, handler):
         parts = urllib.parse.urlsplit(handler.path)
