@@ -254,6 +254,12 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     to `Dummy Output` (and to the monitor/discord capture), with
     `muted=false`, `volume=1`, and `audioDecoded=29326`; the player now also
     forces `video.muted=false` and `video.volume=1` on open.
+- Subtitle sync offset added on 2026-12-23: the player has −0.5s/+0.5s
+  buttons, `[`/`]` keys, and a per-episode saved delay (`moviecine-sub-delay`)
+  to fix late subtitles from a different release. Checked with
+  `node --check public/app.js`; copied `public/app.js` and `public/style.css`
+  to `android/app/src/main/assets/web/`. Not tested in a browser or device:
+  visual check of the buttons, keys, overlay timing, and fullscreen track shift.
 - Not tested: full-length playback to the end, visual subtitle sync on
   episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
   subtitles for titles other than Mr. Robot Season 1, visual checks of every

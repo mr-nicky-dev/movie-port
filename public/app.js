@@ -559,6 +559,62 @@ function closePlayer() {
 
 const subtitleCueCache = {};
 const subtitleRequestCache = {};
+const SUB_DELAY_KEY = "moviecine-sub-delay";
+
+function loadSubDelay(vodId, episode) {
+  try {
+    const all = JSON.parse(localStorage.getItem(SUB_DELAY_KEY) || "{}") || {};
+    const value = Number(all[`${vodId}:${episode}`]);
+    return isFinite(value) ? value : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function saveSubDelay(vodId, episode, value) {
+  try {
+    const all = JSON.parse(localStorage.getItem(SUB_DELAY_KEY) || "{}") || {};
+    if (Math.abs(value) < 0.001) delete all[`${vodId}:${episode}`];
+    else all[`${vodId}:${episode}`] = value;
+    localStorage.setItem(SUB_DELAY_KEY, JSON.stringify(all));
+  } catch (_) { /* ignore */ }
+}
+
+function formatSubDelay(value) {
+  const v = Number(value) || 0;
+  return `Sub ${v > 0 ? "+" : ""}${v.toFixed(1)}s`;
+}
+
+function adjustSubtitleDelay(delta) {
+  const cur = state.current;
+  if (!cur || !cur.ep || !cur.ep.subtitle) return;
+  const next = Math.max(-60, Math.min(60, Math.round(((cur.subDelay || 0) + delta) * 2) / 2));
+  if (next === (cur.subDelay || 0)) return;
+  cur.subDelay = next;
+  saveSubDelay(cur.detail.id, cur.ep.episode, next);
+  const label = document.getElementById("sub-delay-label");
+  if (label) label.textContent = formatSubDelay(next);
+  if (typeof cur.applySubtitleDelay === "function") cur.applySubtitleDelay();
+  if (next === 0) toast("Subtitle kembali normal");
+  else toast(`Subtitle digeser ${next > 0 ? "+" : ""}${next.toFixed(1)} detik`);
+}
+
+function buildShiftedVtt(cues, delay) {
+  const fmt = (t) => {
+    const ms = Math.max(0, Math.round(t * 1000));
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    const s = Math.floor((ms % 60000) / 1000);
+    const r = ms % 1000;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(r).padStart(3, "0")}`;
+  };
+  const blocks = cues.map((cue, i) => {
+    const start = Math.max(0, cue.start + delay);
+    const end = Math.max(start + 0.05, cue.end + delay);
+    return `${i + 1}\n${fmt(start)} --> ${fmt(end)}\n${cue.text}`;
+  });
+  return "WEBVTT\n\n" + blocks.join("\n\n") + "\n";
+}
 
 function parseVttTimestamp(value) {
   const m = String(value || "").trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
@@ -695,6 +751,7 @@ function openPlayer(detail, ep) {
   const totalDuration = ep.duration_seconds || (saved && saved.duration) || 0;
   const initialPct = totalDuration > 0 ? Math.min(100, (resumeAt / totalDuration) * 100) : 0;
   const epTitle = ep.title && String(ep.title) !== String(ep.episode) ? ` • ${esc(ep.title)}` : "";
+  const initialSubDelay = ep.subtitle ? loadSubDelay(detail.id, ep.episode) : 0;
 
   document.body.classList.add("player-open");
   window.scrollTo(0, 0);
@@ -716,6 +773,11 @@ function openPlayer(detail, ep) {
             <button class="chip-btn" id="player-fs-btn" type="button" data-action="player-fullscreen" title="Layar penuh">⛶ Layar Penuh</button>
             <button class="chip-btn" type="button" data-action="scroll-comments" title="Komentar episode">💬 Komentar</button>
             ${ep.subtitle ? `<button class="chip-btn active" id="sub-toggle" type="button" data-action="toggle-sub">Sub Indo: Aktif</button>` : ""}
+            ${ep.subtitle ? `<span class="sub-delay-group" title="Geser waktu subtitle (tombol [ dan ])">
+              <button class="chip-btn sub-delay-btn" type="button" data-action="sub-delay-back" aria-label="Subtitle lebih awal">−0.5s</button>
+              <span class="sub-delay-label" id="sub-delay-label">${esc(formatSubDelay(initialSubDelay))}</span>
+              <button class="chip-btn sub-delay-btn" type="button" data-action="sub-delay-fwd" aria-label="Subtitle lebih lambat">+0.5s</button>
+            </span>` : ""}
             ${nextEp ? `<button class="chip-btn next-chip" type="button" data-action="next-ep">Episode Berikutnya →</button>` : ""}
           </div>
         </div>
@@ -796,6 +858,7 @@ function openPlayer(detail, ep) {
     hls: null,
     resumeAt,
     subEnabled: Boolean(ep.subtitle),
+    subDelay: initialSubDelay,
     lastSavedAt: 0,
     lastTime: 0,
   };
@@ -825,8 +888,32 @@ function openPlayer(detail, ep) {
       if (subOverlay.textContent) subOverlay.textContent = "";
       return;
     }
-    const text = findActiveCue(subCues, video.currentTime || 0);
+    const delay = state.current.subDelay || 0;
+    const text = findActiveCue(subCues, (video.currentTime || 0) - delay);
     if (subOverlay.textContent !== text) subOverlay.textContent = text;
+  };
+  let trackBlobUrl = null;
+  const applyTrackDelay = () => {
+    if (!trackEl) return;
+    const src = ep.subtitle;
+    if (!src) return;
+    const delay = state.current ? state.current.subDelay || 0 : 0;
+    if (Math.abs(delay) < 0.001) {
+      if (trackEl.getAttribute("src") !== src) {
+        trackEl.setAttribute("src", src);
+      }
+      if (trackBlobUrl) {
+        URL.revokeObjectURL(trackBlobUrl);
+        trackBlobUrl = null;
+      }
+      return;
+    }
+    if (!subCues || !subCues.length) return;
+    const blob = new Blob([buildShiftedVtt(subCues, delay)], { type: "text/vtt" });
+    if (trackBlobUrl) URL.revokeObjectURL(trackBlobUrl);
+    trackBlobUrl = URL.createObjectURL(blob);
+    trackEl.setAttribute("src", trackBlobUrl);
+    if (trackEl.track) trackEl.track.mode = "disabled";
   };
   const loadSubs = () => {
     if (!ep.subtitle || subCues) return;
@@ -835,6 +922,7 @@ function openPlayer(detail, ep) {
       .then((cues) => {
         if (!state.current || state.current.video !== video) return;
         subCues = cues;
+        applyTrackDelay();
         updateSubOverlay();
       })
       .catch(() => {
@@ -858,6 +946,10 @@ function openPlayer(detail, ep) {
     if (subOverlay) subOverlay.style.visibility = nativeFs ? "hidden" : "";
   };
   state.current.updateSubtitle = updateSubOverlay;
+  state.current.applySubtitleDelay = () => {
+    applyTrackDelay();
+    updateSubOverlay();
+  };
   document.addEventListener("fullscreenchange", fullscreenHandler);
   document.addEventListener("webkitfullscreenchange", fullscreenHandler);
   video.addEventListener("webkitbeginfullscreen", fullscreenHandler);
@@ -894,6 +986,10 @@ function openPlayer(detail, ep) {
     document.removeEventListener("visibilitychange", kickSubtitleTick);
     if (subRaf) cancelAnimationFrame(subRaf);
     subRaf = 0;
+    if (trackBlobUrl) {
+      URL.revokeObjectURL(trackBlobUrl);
+      trackBlobUrl = null;
+    }
   };
 
   loadSubs();
@@ -1494,6 +1590,14 @@ app.addEventListener("click", (event) => {
   }
   if (action === "toggle-sub") {
     toggleSubtitle();
+    return;
+  }
+  if (action === "sub-delay-back") {
+    adjustSubtitleDelay(-0.5);
+    return;
+  }
+  if (action === "sub-delay-fwd") {
+    adjustSubtitleDelay(0.5);
     return;
   }
   if (action === "player-fullscreen") {
@@ -2199,6 +2303,18 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (chatState.open) setChatOpen(false);
     else if (document.body.classList.contains("player-fs")) togglePlayerFullscreen(false);
+    return;
+  }
+  if (!state.current || !state.current.ep || !state.current.ep.subtitle) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const tag = event.target && event.target.tagName ? event.target.tagName : "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || (event.target && event.target.isContentEditable)) return;
+  if (event.key === "[") {
+    event.preventDefault();
+    adjustSubtitleDelay(-0.5);
+  } else if (event.key === "]") {
+    event.preventDefault();
+    adjustSubtitleDelay(0.5);
   }
 });
 

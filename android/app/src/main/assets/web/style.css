@@ -1882,6 +1882,21 @@ body.player-open .player-content { min-height: 100vh; }
 .sub-overlay:empty,
 .sub-overlay.hidden-sub { display: none; }
 
+.sub-delay-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sub-delay-group .sub-delay-btn { padding: 8px 10px; font-size: 0.78rem; }
+.sub-delay-label {
+  min-width: 76px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Bottom navigation */
 .bottom-nav { animation: navFloatIn 0.58s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
 .bottom-item.active { animation: pulseGlow 3.6s ease-in-out infinite; }
