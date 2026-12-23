@@ -422,12 +422,16 @@ function cacheCloudToLocal(items) {
       if (!r || !r.vod_id || !r.episode) return;
       const key = localProgressKey(r.vod_id, r.episode);
       const cur = local[key];
-      if (cur && (!cur.device || cur.device === DEVICE_ID)) {
-        /* Keep this device's own position; cloud is for shared history only. */
+      const loggedIn = Boolean(auth && auth.token);
+      if (cur && cur.device && cur.device !== CLOUD_RECORD_DEVICE && !loggedIn) {
+        /* Guest data stays on this device. */
         return;
       }
-      if (!cur || (r.updated || 0) >= (cur.updated || 0)) {
-        local[key] = { ...r, device: CLOUD_RECORD_DEVICE };
+      if (!cur || progressTime(r) >= progressTime(cur)) {
+        local[key] = {
+          ...r,
+          device: loggedIn ? DEVICE_ID : CLOUD_RECORD_DEVICE,
+        };
       }
     });
     const ordered = sortProgressNewestFirst(Object.values(local)).slice(0, 100);
@@ -638,10 +642,20 @@ function openPlayer(detail, ep) {
   state.detail = detail;
   const idx = detail.episodes.findIndex((e) => e.episode === ep.episode);
   const nextEp = idx >= 0 && idx + 1 < detail.episodes.length ? detail.episodes[idx + 1] : null;
-  /* Resume only from this device's own record. Progress from another device
-     stays in history/cloud, but must not move this device's playback or subs. */
-  const localRec = loadLocalProgress()[localProgressKey(detail.id, ep.episode)] || null;
-  const saved = localRec && (!localRec.device || localRec.device === DEVICE_ID) ? localRec : null;
+  const progKey = localProgressKey(detail.id, ep.episode);
+  const localRec = loadLocalProgress()[progKey] || null;
+  let saved = localRec && (!localRec.device || localRec.device === DEVICE_ID) ? localRec : null;
+  if (auth && auth.token) {
+    /* Logged in: web and app share the same account data. Use the newest
+       record so resume position, history, and level match everywhere. */
+    const candidates = [
+      localRec && (!localRec.device || localRec.device === DEVICE_ID) ? localRec : null,
+      cloudProgress.find((r) => localProgressKey(r.vod_id, r.episode) === progKey) || null,
+      ep.progress || null,
+    ].filter(Boolean);
+    candidates.sort((a, b) => progressTime(b) - progressTime(a));
+    if (candidates.length) saved = candidates[0];
+  }
   const resumeAt =
     saved && !saved.completed && saved.position > 5 ? Number(saved.position) || 0 : 0;
   const totalDuration = ep.duration_seconds || (saved && saved.duration) || 0;
