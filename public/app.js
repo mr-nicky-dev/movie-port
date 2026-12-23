@@ -763,7 +763,7 @@ function openPlayer(detail, ep) {
           ` : ""}
         </div>
 
-        <section class="comments-section" id="comments-section" data-vod-id="${esc(detail.id)}" data-episode="${esc(ep.episode)}">
+        <section class="comments-section" id="comments-section" data-comments-vod-id="${esc(detail.id)}" data-comments-episode="${esc(ep.episode)}">
           <div class="comments-head">
             <h3>💬 Komentar Episode ${esc(ep.episode)}</h3>
             <span class="comments-count" id="comments-count">Memuat...</span>
@@ -1987,8 +1987,8 @@ async function submitEpisodeComment(event) {
   }
   const text = (input.value || "").trim();
   if (!text) return;
-  const vodId = section.getAttribute("data-vod-id") || "";
-  const episode = Number(section.getAttribute("data-episode") || 0);
+  const vodId = section.getAttribute("data-comments-vod-id") || "";
+  const episode = Number(section.getAttribute("data-comments-episode") || 0);
   const key = String(vodId) + ":" + String(episode);
   send.disabled = true;
   try {
