@@ -565,6 +565,8 @@ class WebApp:
         "/app.js": ("app.js", "application/javascript; charset=utf-8"),
         "/style.css": ("style.css", "text/css; charset=utf-8"),
         "/hls.min.js": ("hls.min.js", "application/javascript; charset=utf-8"),
+        "/logo.svg": ("logo.svg", "image/svg+xml; charset=utf-8"),
+        "/favicon.svg": ("favicon.svg", "image/svg+xml; charset=utf-8"),
     }
 
     def __init__(self, host="127.0.0.1", port=8765):

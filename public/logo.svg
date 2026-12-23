@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MovieCine">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff5a64"/>
+      <stop offset="0.55" stop-color="#e50914"/>
+      <stop offset="1" stop-color="#8e050d"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#g1)"/>
+  <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#glass)"/>
+  <rect x="3.5" y="3.5" width="57" height="57" rx="15.5" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2"/>
+  <path d="M24 18.5v27a2 2 0 0 0 3.05 1.7l22-13.5a2 2 0 0 0 0-3.4l-22-13.5A2 2 0 0 0 24 18.5Z" fill="#ffffff"/>
+  <path d="M24 18.5v27a2 2 0 0 0 3.05 1.7l22-13.5a2 2 0 0 0 0-3.4l-22-13.5A2 2 0 0 0 24 18.5Z" fill="none" stroke="#000000" stroke-opacity="0.18" stroke-width="1"/>
+  <ellipse cx="22" cy="12" rx="20" ry="8" fill="url(#sheen)"/>
+</svg>

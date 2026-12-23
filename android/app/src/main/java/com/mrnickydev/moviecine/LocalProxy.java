@@ -421,6 +421,12 @@ public final class LocalProxy {
             } else if ("/hls.min.js".equals(pathOnly)) {
                 staticName = "web/hls.min.js";
                 staticType = "application/javascript; charset=utf-8";
+            } else if ("/logo.svg".equals(pathOnly)) {
+                staticName = "web/logo.svg";
+                staticType = "image/svg+xml; charset=utf-8";
+            } else if ("/favicon.svg".equals(pathOnly)) {
+                staticName = "web/favicon.svg";
+                staticType = "image/svg+xml; charset=utf-8";
             }
             if (staticName != null) {
                 byte[] body = loadAsset(staticName);

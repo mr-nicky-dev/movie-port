@@ -46,7 +46,30 @@ button { cursor: pointer; }
   font-weight: 900;
   letter-spacing: 1px;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
 }
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  filter: drop-shadow(0 0 12px var(--glow));
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1), filter 0.25s ease;
+}
+.brand:hover .brand-logo {
+  transform: translateY(-1px) scale(1.06) rotate(-3deg);
+  filter: drop-shadow(0 0 18px var(--glow));
+}
+.brand-text {
+  background: linear-gradient(135deg, #ffffff 0%, #ffffff 55%, #d7d7e0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.brand-text span { color: var(--accent-2); -webkit-text-fill-color: var(--accent-2); }
 .brand span { color: #fff; }
 
 .nav { display: flex; gap: 8px; }
