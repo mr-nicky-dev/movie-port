@@ -1057,8 +1057,13 @@ class WebApp:
             return None
 
     @classmethod
-    def _sign_oauth_state(cls, app_flag):
-        data = {"n": secrets.token_urlsafe(12), "a": bool(app_flag), "t": int(time.time())}
+    def _sign_oauth_state(cls, app_flag, redirect_uri=""):
+        data = {
+            "n": secrets.token_urlsafe(12),
+            "a": bool(app_flag),
+            "r": redirect_uri,
+            "t": int(time.time()),
+        }
         payload = base64.urlsafe_b64encode(
             json.dumps(data, separators=(",", ":")).encode()
         ).rstrip(b"=").decode()
@@ -1152,7 +1157,7 @@ class WebApp:
                 "redirect_uri": redirect_uri,
                 "response_type": "code",
                 "scope": "openid email profile",
-                "state": self._sign_oauth_state(app_flag),
+                "state": self._sign_oauth_state(app_flag, redirect_uri),
                 "prompt": "select_account",
                 "access_type": "online",
             }
@@ -1185,7 +1190,7 @@ class WebApp:
             return
         try:
             client_id, client_secret = self._google_config()
-            redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip() or (
+            redirect_uri = (state.get("r") or "").strip() or os.environ.get("GOOGLE_REDIRECT_URI", "").strip() or (
                 self._request_origin(handler) + "/api/auth/google/callback"
             )
             token_resp = requests.post(
@@ -1200,10 +1205,25 @@ class WebApp:
                 timeout=20,
             )
             if token_resp.status_code != 200:
-                raise CloudError("Gagal memverifikasi login Google.", 502)
+                detail = ""
+                try:
+                    err = token_resp.json()
+                    detail = str(err.get("error_description") or err.get("error") or "")
+                except Exception:
+                    detail = (token_resp.text or "").strip()[:160]
+                print(
+                    "Google token exchange failed",
+                    token_resp.status_code,
+                    token_resp.text[:300],
+                    flush=True,
+                )
+                message = "Gagal memverifikasi login Google"
+                if detail:
+                    message += ": " + detail[:160]
+                raise CloudError(message, 502)
             access_token = token_resp.json().get("access_token")
             if not access_token:
-                raise CloudError("Gagal memverifikasi login Google.", 502)
+                raise CloudError("Gagal memverifikasi login Google: token akses tidak ada.", 502)
             info_resp = requests.get(
                 GOOGLE_USERINFO_URL,
                 headers={"Authorization": "Bearer " + access_token},
