@@ -35,8 +35,11 @@ only. Never run the APK in an emulator or full emulation on Linux.
   `ProgressStore` stores watch progress in `SharedPreferences`. SRT subtitles
   live in `android/app/src/main/assets/subtitles/`. When `public/` changes,
   copy the updated web files to `android/app/src/main/assets/web/`.
-  `android/build.sh` builds `MovieCine-v<version>.apk` and signs it with a
-  keystore fetched from private repo `mr-nicky-dev/keystore` through `gh`.
+  `android/build.sh` builds `MovieCine-v<version>.apk`, signs it with a
+  keystore fetched from private repo `mr-nicky-dev/keystore`, and publishes
+  the APK to GitHub Releases `mr-nicky-dev/movie-port` as tag
+  `android-v<version>` (updates an existing tag, marks it Latest). `gh` must
+  be logged in as `mr-nicky-dev`.
 - `native/subtitles/mr-robot-s01/` — SRT files for Mr. Robot S01 E01-E10,
   served as WebVTT at `/api/subtitle/<vod_id>/<episode>.vtt`.
 - `scripts/` — Waydroid launcher and installer; `config/` — binder config;

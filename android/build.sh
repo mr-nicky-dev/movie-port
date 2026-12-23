@@ -112,3 +112,23 @@ fi
 "$BUILD_TOOLS/apksigner" verify --verbose "$OUT_DIR/MovieCine-v${VERSION}.apk" | head -5
 echo "==> Done: $OUT_DIR/MovieCine-v${VERSION}.apk"
 ls -lh "$OUT_DIR/MovieCine-v${VERSION}.apk"
+
+# Publish every build to GitHub Releases (mr-nicky-dev/movie-port).
+RELEASE_REPO="${RELEASE_REPO:-mr-nicky-dev/movie-port}"
+RELEASE_TAG="${RELEASE_TAG:-android-v${VERSION}}"
+APK="$OUT_DIR/MovieCine-v${VERSION}.apk"
+NOTES="MovieCine Android v${VERSION} (Java + WebView, desain sama dengan web)."
+if ! command -v gh >/dev/null 2>&1; then
+  echo "ERROR: gh tidak ditemukan. Build tidak dipublikasikan ke Releases." >&2
+  exit 1
+fi
+echo "==> Publishing GitHub Release $RELEASE_TAG ($RELEASE_REPO)"
+if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
+  gh release upload "$RELEASE_TAG" "$APK" --repo "$RELEASE_REPO" --clobber
+  gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPO" \
+    --title "MovieCine Android v${VERSION}" --notes "$NOTES" --latest
+else
+  gh release create "$RELEASE_TAG" "$APK" --repo "$RELEASE_REPO" \
+    --title "MovieCine Android v${VERSION}" --notes "$NOTES" --latest
+fi
+echo "==> Released: https://github.com/$RELEASE_REPO/releases/tag/$RELEASE_TAG"

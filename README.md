@@ -92,7 +92,11 @@ export PATH="$JAVA_HOME/bin:$PATH"
 ./android/build.sh
 ```
 
-Hasil: `android/build-output/MovieCine-v1.2.0.apk`. Keystore rilis
+Hasil: `android/build-output/MovieCine-v1.2.0.apk`. Setiap build otomatis
+dipublikasikan ke GitHub Releases `mr-nicky-dev/movie-port` dengan tag
+`android-v<versi>` dan asset `MovieCine-v<versi>.apk` (release lama dengan
+tag sama diperbarui, lalu ditandai Latest). Karena itu `gh` harus login
+sebagai `mr-nicky-dev`. Keystore rilis
 disimpan di repo privat `mr-nicky-dev/keystore` (`moviecine-release.jks` dan
 `keystore.properties`). Bila `~/.android/moviecine-release.jks` belum ada,
 `android/build.sh` mengambil keystore dan kredensialnya otomatis dari repo itu
