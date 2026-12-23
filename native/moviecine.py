@@ -616,11 +616,34 @@ class CloudStore:
         self._schema_ready = False
         self._lock = threading.Lock()
 
-    @staticmethod
-    def _url():
-        url = os.environ.get("DATABASE_URL") or os.environ.get("SUPABASE_DB_URL")
+    POOLER_HOST = "aws-1-us-west-2.pooler.supabase.com"
+
+    @classmethod
+    def _url(cls):
+        url = (
+            os.environ.get("DATABASE_URL")
+            or os.environ.get("SUPABASE_DB_URL")
+            or os.environ.get("POSTGRES_URL")
+            or ""
+        ).strip()
         if not url:
             raise CloudError("Login cloud belum aktif. Isi DATABASE_URL di server.", 503)
+        # Supabase direct host (db.<ref>.supabase.co) is IPv6-only and fails on
+        # Vercel. Rewrite it to the IPv4 pooler automatically.
+        try:
+            parts = urllib.parse.urlsplit(url)
+            host = parts.hostname or ""
+            if host.startswith("db.") and host.endswith(".supabase.co"):
+                ref = host[3:-len(".supabase.co")]
+                auth = "postgres." + ref
+                if parts.password is not None:
+                    auth += ":" + parts.password
+                port = parts.port or 5432
+                netloc = auth + "@" + cls.POOLER_HOST + ":" + str(port)
+                parts = parts._replace(netloc=netloc, query="sslmode=require")
+                return urllib.parse.urlunsplit(parts)
+        except Exception:
+            pass
         return url
 
     def _connect(self):
