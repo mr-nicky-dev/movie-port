@@ -1956,7 +1956,13 @@ async function loadEpisodeComments(vodId, episode) {
       "/api/comments?vod_id=" + encodeURIComponent(vodId) + "&episode=" + encodeURIComponent(episode)
     );
     if (commentsState.key !== key) return;
-    commentsState.items = (res && res.comments) || [];
+    const fetched = (res && res.comments) || [];
+    const byId = new Map();
+    fetched.forEach((c) => { if (c && c.id) byId.set(Number(c.id), c); });
+    commentsState.items.forEach((c) => {
+      if (c && c.id && !byId.has(Number(c.id))) byId.set(Number(c.id), c);
+    });
+    commentsState.items = Array.from(byId.values()).sort((a, b) => Number(a.id) - Number(b.id));
     renderEpisodeComments();
   } catch (err) {
     if (commentsState.key !== key) return;
