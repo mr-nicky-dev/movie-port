@@ -2097,3 +2097,17 @@ body.player-open .player-content { min-height: 100vh; }
 .more-grid[hidden] { display: none; }
 .section-more-wrap { margin-top: 14px; text-align: center; }
 .section-more { padding: 10px 22px; border-radius: 999px; font-size: 0.86rem; }
+
+/* ---------- Home: 3x3 grid per film row ---------- */
+.home-section .grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+@media (max-width: 640px) {
+  .home-section .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .home-section .card-title { font-size: 0.78rem; }
+  .home-section .card-sub { font-size: 0.68rem; }
+}

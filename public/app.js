@@ -613,8 +613,8 @@ function gridHtml(items) {
 function homeSectionHtml(sec) {
   const items = (sec && sec.items) || [];
   if (!items.length) return "";
-  const preview = items.slice(0, 10);
-  const rest = items.slice(10);
+  const preview = items.slice(0, 9);
+  const rest = items.slice(9);
   return `
     <section class="section home-section" data-section="${esc(sec.id || "")}">
       <div class="section-head">
