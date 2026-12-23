@@ -1109,17 +1109,11 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
     gap: 4px;
     padding: 7px 8px;
     border-radius: 28px;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.07) 48%, rgba(255, 255, 255, 0.12) 100%),
-      var(--topbar-bg);
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
-    backdrop-filter: blur(28px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    box-shadow:
-      0 14px 34px rgba(0, 0, 0, 0.42),
-      0 2px 8px rgba(0, 0, 0, 0.24),
-      inset 0 1px 0 rgba(255, 255, 255, 0.4),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
     overflow: hidden;
     isolation: isolate;
   }
@@ -1130,8 +1124,8 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
     z-index: 0;
     pointer-events: none;
     background:
-      linear-gradient(115deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0) 68%, rgba(255, 255, 255, 0.1) 100%),
-      radial-gradient(ellipse at 50% -20%, rgba(255, 255, 255, 0.34), transparent 62%);
+      linear-gradient(115deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 28%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.07) 100%),
+      radial-gradient(ellipse at 50% -30%, rgba(255, 255, 255, 0.16), transparent 58%);
   }
   .bottom-item {
     position: relative;
@@ -1168,12 +1162,12 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   .bottom-item.active {
     color: #fff;
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.12) 55%, rgba(255, 255, 255, 0.16) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.08) 100%),
       var(--hover);
-    border-color: rgba(255, 255, 255, 0.36);
+    border-color: rgba(255, 255, 255, 0.3);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.46),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
       0 6px 14px rgba(0, 0, 0, 0.26);
   }
   .bottom-item.active svg {
@@ -1191,14 +1185,14 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
    LIQUID GLASS RED - global glassmorphism theme
    ========================================================================== */
 :root {
-  --glass-tint: rgba(42, 8, 14, 0.52);
-  --glass-tint-strong: rgba(30, 6, 11, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.17);
-  --glass-blur: blur(26px) saturate(180%);
-  --glass-sheen: linear-gradient(120deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 28%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, 0.07) 100%);
-  --glass-bg: var(--glass-sheen), linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.025) 55%, rgba(255, 255, 255, 0.055)), var(--glass-tint);
-  --glass-bg-strong: var(--glass-sheen), linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.035) 55%, rgba(255, 255, 255, 0.07)), var(--glass-tint-strong);
-  --glass-shadow: 0 18px 45px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --glass-tint: rgba(26, 6, 10, 0.38);
+  --glass-tint-strong: rgba(18, 4, 8, 0.56);
+  --glass-border: rgba(255, 255, 255, 0.24);
+  --glass-blur: blur(22px) saturate(190%) brightness(1.05);
+  --glass-sheen: linear-gradient(118deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 14%, rgba(255, 255, 255, 0) 36%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.09) 100%);
+  --glass-bg: var(--glass-sheen), radial-gradient(120% 90% at 12% 0%, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 40%), linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.12)), var(--glass-tint);
+  --glass-bg-strong: var(--glass-sheen), radial-gradient(120% 90% at 12% 0%, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0) 40%), linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.16)), var(--glass-tint-strong);
+  --glass-shadow: 0 18px 45px rgba(0, 0, 0, 0.46), 0 2px 10px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.46), inset 0 -1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   --accent-grad: linear-gradient(135deg, #ff5661 0%, #e50914 52%, #9e060f 100%);
   --accent-shadow: 0 10px 24px rgba(229, 9, 20, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
   --aurora-1: rgba(229, 9, 20, 0.26);
@@ -1206,8 +1200,8 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   --aurora-3: rgba(120, 10, 24, 0.24);
 }
 :root[data-theme="ocean"] {
-  --glass-tint: rgba(6, 22, 42, 0.52);
-  --glass-tint-strong: rgba(5, 17, 34, 0.7);
+  --glass-tint: rgba(4, 16, 32, 0.38);
+  --glass-tint-strong: rgba(3, 12, 24, 0.56);
   --accent-grad: linear-gradient(135deg, #7dd3fc 0%, #0ea5e9 52%, #0369a1 100%);
   --accent-shadow: 0 10px 24px rgba(14, 165, 233, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
   --aurora-1: rgba(14, 165, 233, 0.25);
@@ -1215,8 +1209,8 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   --aurora-3: rgba(3, 105, 161, 0.22);
 }
 :root[data-theme="emerald"] {
-  --glass-tint: rgba(5, 28, 19, 0.52);
-  --glass-tint-strong: rgba(4, 22, 15, 0.7);
+  --glass-tint: rgba(3, 20, 14, 0.38);
+  --glass-tint-strong: rgba(2, 16, 11, 0.56);
   --accent-grad: linear-gradient(135deg, #6ee7b7 0%, #10b981 52%, #047857 100%);
   --accent-shadow: 0 10px 24px rgba(16, 185, 129, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
   --aurora-1: rgba(16, 185, 129, 0.24);
@@ -1224,8 +1218,8 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   --aurora-3: rgba(4, 120, 87, 0.22);
 }
 :root[data-theme="violet"] {
-  --glass-tint: rgba(24, 12, 46, 0.52);
-  --glass-tint-strong: rgba(17, 9, 34, 0.7);
+  --glass-tint: rgba(17, 8, 34, 0.38);
+  --glass-tint-strong: rgba(12, 6, 26, 0.56);
   --accent-grad: linear-gradient(135deg, #c4b5fd 0%, #8b5cf6 52%, #5b21b6 100%);
   --accent-shadow: 0 10px 24px rgba(139, 92, 246, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
   --aurora-1: rgba(139, 92, 246, 0.25);
@@ -1233,8 +1227,8 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   --aurora-3: rgba(91, 33, 182, 0.22);
 }
 :root[data-theme="amber"] {
-  --glass-tint: rgba(40, 24, 8, 0.52);
-  --glass-tint-strong: rgba(29, 18, 6, 0.7);
+  --glass-tint: rgba(30, 17, 5, 0.38);
+  --glass-tint-strong: rgba(22, 13, 4, 0.56);
   --accent-grad: linear-gradient(135deg, #fde68a 0%, #f59e0b 52%, #b45309 100%);
   --accent-shadow: 0 10px 24px rgba(245, 158, 11, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
   --aurora-1: rgba(245, 158, 11, 0.24);
@@ -1348,7 +1342,7 @@ body {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, transparent 28%, transparent 72%, rgba(255, 255, 255, 0.06) 100%);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, transparent 26%, transparent 74%, rgba(255, 255, 255, 0.05) 100%);
 }
 .card:hover .card-poster {
   border-color: rgba(255, 255, 255, 0.32);
@@ -1520,17 +1514,18 @@ body.player-open .player-content { min-height: 100vh; }
     box-shadow:
       0 18px 40px rgba(0, 0, 0, 0.5),
       0 0 34px var(--glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.42),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+      inset 0 1px 0 rgba(255, 255, 255, 0.46),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   }
   .bottom-item.active {
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.11) 55%, rgba(255, 255, 255, 0.16) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.08) 100%),
       var(--hover);
-    border-color: rgba(255, 255, 255, 0.4);
+    border-color: rgba(255, 255, 255, 0.32);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.64),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
       0 8px 18px rgba(0, 0, 0, 0.26),
       0 0 20px var(--glow);
   }
