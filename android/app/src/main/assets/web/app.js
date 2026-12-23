@@ -503,8 +503,29 @@ function saveCurrentProgress(completed = false) {
 /* ------------------------------------------------------------------ */
 /* Player                                                              */
 /* ------------------------------------------------------------------ */
+function togglePlayerFullscreen(force) {
+  const on = typeof force === "boolean" ? force : !document.body.classList.contains("player-fs");
+  document.body.classList.toggle("player-fs", on);
+  const btn = document.getElementById("player-fs-btn");
+  if (btn) btn.textContent = on ? "⛶ Keluar Layar Penuh" : "⛶ Layar Penuh";
+  try {
+    if (on) {
+      if (screen.orientation && screen.orientation.lock) {
+        const p = screen.orientation.lock("landscape");
+        if (p && p.catch) p.catch(() => {});
+      }
+    } else if (screen.orientation && screen.orientation.unlock) {
+      screen.orientation.unlock();
+    }
+  } catch (_) { /* ignore */ }
+  if (state.current && typeof state.current.updateSubtitle === "function") {
+    state.current.updateSubtitle();
+  }
+}
+
 function closePlayer() {
   document.body.classList.remove("player-open");
+  document.body.classList.remove("player-fs");
   if (state.current) {
     const payload = buildProgressPayload(false);
     if (payload && payload.position > 1) postProgress(payload);
@@ -682,12 +703,14 @@ function openPlayer(detail, ep) {
           </div>
           <div class="player-tools">
             <button class="chip-btn theme-cycle-btn" type="button" data-action="theme-cycle" title="Ganti tema warna">🎨 Tema</button>
+            <button class="chip-btn" id="player-fs-btn" type="button" data-action="player-fullscreen" title="Layar penuh">⛶ Layar Penuh</button>
             ${ep.subtitle ? `<button class="chip-btn active" id="sub-toggle" type="button" data-action="toggle-sub">Sub Indo: Aktif</button>` : ""}
             ${nextEp ? `<button class="chip-btn next-chip" type="button" data-action="next-ep">Episode Berikutnya →</button>` : ""}
           </div>
         </div>
 
         <div class="video-shell">
+          <button class="fs-exit-btn" id="fs-exit-btn" type="button" data-action="player-fullscreen" aria-label="Keluar layar penuh">✕ Keluar Layar Penuh</button>
           <div class="video-frame">
             <div class="video-badges">
               <span class="on-air-badge"><i></i> Sedang Diputar</span>
@@ -1443,6 +1466,10 @@ app.addEventListener("click", (event) => {
     toggleSubtitle();
     return;
   }
+  if (action === "player-fullscreen") {
+    togglePlayerFullscreen();
+    return;
+  }
   if (action === "theme-cycle") {
     cycleTheme();
     return;
@@ -1996,7 +2023,10 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && chatState.open) loadChat(false);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && chatState.open) setChatOpen(false);
+  if (event.key === "Escape") {
+    if (chatState.open) setChatOpen(false);
+    else if (document.body.classList.contains("player-fs")) togglePlayerFullscreen(false);
+  }
 });
 
 async function boot() {

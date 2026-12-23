@@ -25,7 +25,7 @@ import java.io.File;
 
 /** Loads the hosted MovieCine site directly in a WebView with native update and Google login. */
 public class MainActivity extends Activity {
-    public static final String VERSION_NAME = "1.3.4";
+    public static final String VERSION_NAME = "1.3.5";
     private static final String APP_URL = "https://movie.nickystore.my.id/";
     private static final String APP_HOST = "movie.nickystore.my.id";
 
@@ -299,6 +299,8 @@ public class MainActivity extends Activity {
         }
         webView.evaluateJavascript(
                 "(function(){"
+                + "var f=document.getElementById('fs-exit-btn');"
+                + "if(document.body.classList.contains('player-fs')&&f){f.click();return '1';}"
                 + "var b=document.querySelector('[data-action=\\\"back-detail\\\"]')"
                 + "||document.querySelector('.ghost-btn[data-action=\\\"home\\\"]');"
                 + "if(b){b.click();return '1';}"
