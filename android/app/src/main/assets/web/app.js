@@ -202,6 +202,20 @@ function localProgressKey(vodId, episode) {
   return `${vodId}:${Number(episode)}`;
 }
 
+function progressTime(record) {
+  const value = Number(record && record.updated);
+  return isFinite(value) ? value : 0;
+}
+
+/* Newest watch history first (top), oldest last (bottom). */
+function sortProgressNewestFirst(records) {
+  return (records || []).slice().sort((a, b) => {
+    const byTime = progressTime(b) - progressTime(a);
+    if (byTime !== 0) return byTime;
+    return Number(b.episode || 0) - Number(a.episode || 0);
+  });
+}
+
 /* Progress also lives in the browser, so it survives server restarts and
    serverless deployments where the server filesystem is temporary. */
 function saveLocalProgress(payload) {
@@ -228,9 +242,7 @@ function saveLocalProgress(payload) {
       if (payload[field] != null) rec[field] = String(payload[field]);
     }
     all[key] = rec;
-    const records = Object.values(all)
-      .sort((a, b) => (b.updated || 0) - (a.updated || 0))
-      .slice(0, 100);
+    const records = sortProgressNewestFirst(Object.values(all)).slice(0, 100);
     const trimmed = {};
     records.forEach((r) => {
       trimmed[localProgressKey(r.vod_id, r.episode)] = r;
@@ -250,7 +262,7 @@ function mergeProgressRecords(serverItems) {
   (serverItems || []).forEach(add);
   (cloudProgress || []).forEach(add);
   Object.values(loadLocalProgress()).forEach(add);
-  return Object.values(merged).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  return sortProgressNewestFirst(Object.values(merged));
 }
 
 /* ------------------------------------------------------------------ */
@@ -367,7 +379,7 @@ function upsertCloudProgress(record) {
   } else {
     cloudProgress.push(record);
   }
-  cloudProgress.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  cloudProgress = sortProgressNewestFirst(cloudProgress);
   if (cloudProgress.length > 200) cloudProgress.length = 200;
   cacheCloudToLocal([record]);
 }
@@ -381,9 +393,7 @@ function cacheCloudToLocal(items) {
       const cur = local[key];
       if (!cur || (r.updated || 0) >= (cur.updated || 0)) local[key] = r;
     });
-    const ordered = Object.values(local)
-      .sort((a, b) => (b.updated || 0) - (a.updated || 0))
-      .slice(0, 100);
+    const ordered = sortProgressNewestFirst(Object.values(local)).slice(0, 100);
     const trimmed = {};
     ordered.forEach((r) => { trimmed[localProgressKey(r.vod_id, r.episode)] = r; });
     localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(trimmed));
@@ -1504,7 +1514,9 @@ function historyCardHtml(item) {
 }
 
 function profileAccountHtml() {
-  const items = mergeProgressRecords([]).filter((r) => r && r.vod_id && r.episode);
+  const items = sortProgressNewestFirst(
+    mergeProgressRecords([]).filter((r) => r && r.vod_id && r.episode)
+  );
   const list = items.length
     ? `<div class="profile-history">${items.map(historyCardHtml).join("")}</div>`
     : `<div class="history-empty">Belum ada riwayat tontonan. Tonton film atau serial, nanti progresnya muncul di sini.</div>`;
