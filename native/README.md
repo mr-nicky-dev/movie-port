@@ -258,15 +258,22 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
   buttons, `[`/`]` keys, and a per-episode saved delay (`moviecine-sub-delay`)
   to fix late subtitles from a different release.
 - Auto subtitle sync added on 2026-12-23: while a subtitle episode plays, the
-  player samples audio energy from the video and matches it to the subtitle
-  cues, then applies the best offset (up to ±12s) once enough samples exist
-  (about 45s of playback). A manual −0.5s/+0.5s change turns auto sync off for
-  that episode. Checked with `node --check public/app.js` and a synthetic
-  Node test of `computeAutoSubtitleDelay` (offsets 0, 2.3, −3.7, 5.0, −1.2
-  recovered exactly; short and flat audio returned null). Copied `public/app.js`
-  to `android/app/src/main/assets/web/`. Not tested in a browser or device:
-  real audio capture, `createMediaElementSource` on HLS playback, audio staying
-  audible, visual check of the buttons/keys, and fullscreen track shift.
+  player samples log audio energy from the video and correlates it with the
+  subtitle cue activity (up to ±12s). It applies an offset only after two
+  checks about 6s apart agree, so a music-only scene does not shift subtitles.
+  A manual −0.5s/+0.5s change turns auto sync off for that episode.
+- Auto sync tested on 2026-12-23 with Chromium 150 headless on `DISPLAY`-less
+  Linux against the local server, Mr. Robot S01E01:
+  - Resume at 120.5s: after about 52s the label became `Sub -0.6s`, saved
+    `{"659701755:1":{"v":-0.6,"auto":true}}` in `moviecine-sub-delay`, and
+    the overlay matched the shifted cue (`video.currentTime - delay`).
+  - Fresh start at 0s: after about 43s auto sync confirmed `0` and did not
+    shift the subtitles; overlay matched the unshifted cue.
+  - `node --check public/app.js` passed; synthetic Node test recovered shifts
+    0, 2.3, −3.7, −1.0, 5.0 exactly and returned null for short/flat audio.
+  - Not tested: real phone/Android WebView, audio staying audible on a real
+    device, visual check of the buttons/keys, fullscreen track shift, and
+    subtitles for titles other than Mr. Robot Season 1.
 - Not tested: full-length playback to the end, visual subtitle sync on
   episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
   subtitles for titles other than Mr. Robot Season 1, visual checks of every

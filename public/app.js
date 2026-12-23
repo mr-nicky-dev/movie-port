@@ -638,45 +638,68 @@ function cueActiveAt(cues, time) {
 }
 
 function computeAutoSubtitleDelay(cues, samples, maxShift = 12) {
-  if (!cues || !cues.length || !samples || samples.length < 120) return null;
+  if (!cues || !cues.length || !samples || samples.length < 250) return null;
   let minT = Infinity;
   let maxT = -Infinity;
   for (const s of samples) {
     if (s.t < minT) minT = s.t;
     if (s.t > maxT) maxT = s.t;
   }
-  if (maxT - minT < 45) return null;
-  const energy = samples.map((s) => s.e).filter((e) => e > 0).sort((a, b) => a - b);
-  if (energy.length < 60) return null;
-  const pct = (p) => energy[Math.min(energy.length - 1, Math.max(0, Math.floor(p * (energy.length - 1))))];
-  const floor = pct(0.2);
-  const high = pct(0.85);
-  if (!(high > floor * 1.25)) return null;
-  const threshold = floor + (high - floor) * 0.35;
-  const frames = samples.map((s) => ({ t: s.t, speech: s.e > threshold }));
-  if (frames.filter((f) => f.speech).length < 15) return null;
+  if (maxT - minT < 35) return null;
+  let covered = 0;
+  for (const s of samples) if (cueActiveAt(cues, s.t)) covered += 1;
+  const coverage = covered / samples.length;
+  if (coverage < 0.2 || coverage > 0.94) return null;
+  const xs = new Array(samples.length);
+  let mean = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const x = Math.log(Math.max(samples[i].e, 1e-5));
+    xs[i] = x;
+    mean += x;
+  }
+  mean /= samples.length;
+  let norm = 0;
+  for (let i = 0; i < xs.length; i++) {
+    xs[i] -= mean;
+    norm += xs[i] * xs[i];
+  }
+  norm = Math.sqrt(norm);
+  if (!(norm > 1e-6)) return null;
   const scoreFor = (delay) => {
-    let score = 0;
-    for (const f of frames) {
-      const active = cueActiveAt(cues, f.t - delay);
-      if (f.speech) score += active ? 1 : -0.5;
-      else if (active) score -= 0.25;
+    const act = new Array(samples.length);
+    let sumA = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const a = cueActiveAt(cues, samples[i].t - delay) ? 1 : 0;
+      act[i] = a;
+      sumA += a;
     }
-    return score / frames.length;
+    const ma = sumA / act.length;
+    let na = 0;
+    let dot = 0;
+    for (let i = 0; i < act.length; i++) {
+      const a = act[i] - ma;
+      na += a * a;
+      dot += xs[i] * a;
+    }
+    if (na < 1e-9) return null;
+    return dot / (norm * Math.sqrt(na));
   };
+  const zeroScore = scoreFor(0);
+  if (zeroScore === null) return null;
   let bestDelay = 0;
   let bestScore = -Infinity;
-  const step = 0.1;
-  for (let d = -maxShift; d <= maxShift + 1e-9; d += step) {
-    const s = scoreFor(Math.round(d * 10) / 10);
-    if (s > bestScore) {
+  const maxSteps = Math.round(maxShift * 10);
+  for (let k = -maxSteps; k <= maxSteps; k++) {
+    const d = k / 10;
+    const s = scoreFor(d);
+    if (s !== null && s > bestScore) {
       bestScore = s;
       bestDelay = d;
     }
   }
-  if (bestScore < 0.1) return null;
+  if (bestScore < 0.2) return null;
   if (Math.abs(bestDelay) < 0.15) return 0;
-  if (bestScore - scoreFor(0) < 0.03) return null;
+  if (bestScore - zeroScore < 0.02) return null;
   return Math.round(bestDelay * 10) / 10;
 }
 
@@ -1074,6 +1097,7 @@ function openPlayer(detail, ep) {
     stopped: false,
     lastT: -1,
     lastCheck: 0,
+    candidate: null,
   };
   const resumeAutoSyncAudio = () => {
     if (autoSync.ctx && autoSync.ctx.state === "suspended") {
@@ -1138,12 +1162,33 @@ function openPlayer(detail, ep) {
         autoSync.lastT = t;
         autoSync.samples.push({ t, e: rms });
         if (autoSync.samples.length > 1800) autoSync.samples.shift();
-        if (autoSync.samples.length < 150) return;
+        if (autoSync.samples.length < 250) return;
         const now = Date.now();
-        if (now - autoSync.lastCheck < 2000) return;
+        if (now - autoSync.lastCheck < 3000) return;
         autoSync.lastCheck = now;
+        let minT = Infinity;
+        let maxT = -Infinity;
+        for (const s of autoSync.samples) {
+          if (s.t < minT) minT = s.t;
+          if (s.t > maxT) maxT = s.t;
+        }
+        const span = maxT - minT;
         const delay = computeAutoSubtitleDelay(subCues, autoSync.samples);
-        if (delay !== null) finishAutoSync(delay);
+        if (delay === null) {
+          autoSync.candidate = null;
+          return;
+        }
+        const prev = autoSync.candidate;
+        if (prev && Math.abs(delay - prev.delay) <= 0.3) {
+          const age = span - prev.span;
+          if (age >= 6) {
+            finishAutoSync(delay);
+            return;
+          }
+          if (age > 24) autoSync.candidate = { delay, span };
+        } else {
+          autoSync.candidate = { delay, span };
+        }
       } catch (_) { /* ignore */ }
     }, 100);
   };
