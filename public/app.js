@@ -561,21 +561,38 @@ const subtitleCueCache = {};
 const subtitleRequestCache = {};
 const SUB_DELAY_KEY = "moviecine-sub-delay";
 
-function loadSubDelay(vodId, episode) {
+function readSubDelayStore() {
   try {
     const all = JSON.parse(localStorage.getItem(SUB_DELAY_KEY) || "{}") || {};
-    const value = Number(all[`${vodId}:${episode}`]);
-    return isFinite(value) ? value : 0;
+    return all && typeof all === "object" ? all : {};
   } catch (_) {
-    return 0;
+    return {};
   }
 }
 
-function saveSubDelay(vodId, episode, value) {
+function readSubDelayEntry(vodId, episode) {
+  const raw = readSubDelayStore()[`${vodId}:${episode}`];
+  if (raw && typeof raw === "object") {
+    const value = Number(raw.v);
+    return { value: isFinite(value) ? value : 0, manual: false };
+  }
+  if (raw !== undefined && raw !== null && raw !== "") {
+    const value = Number(raw);
+    if (isFinite(value)) return { value, manual: true };
+  }
+  return { value: 0, manual: false };
+}
+
+function loadSubDelay(vodId, episode) {
+  return readSubDelayEntry(vodId, episode).value;
+}
+
+function saveSubDelay(vodId, episode, value, auto = false) {
   try {
-    const all = JSON.parse(localStorage.getItem(SUB_DELAY_KEY) || "{}") || {};
-    if (Math.abs(value) < 0.001) delete all[`${vodId}:${episode}`];
-    else all[`${vodId}:${episode}`] = value;
+    const all = readSubDelayStore();
+    const key = `${vodId}:${episode}`;
+    if (Math.abs(value) < 0.05) delete all[key];
+    else all[key] = auto ? { v: Math.round(value * 10) / 10, auto: true } : value;
     localStorage.setItem(SUB_DELAY_KEY, JSON.stringify(all));
   } catch (_) { /* ignore */ }
 }
@@ -591,12 +608,76 @@ function adjustSubtitleDelay(delta) {
   const next = Math.max(-60, Math.min(60, Math.round(((cur.subDelay || 0) + delta) * 2) / 2));
   if (next === (cur.subDelay || 0)) return;
   cur.subDelay = next;
-  saveSubDelay(cur.detail.id, cur.ep.episode, next);
+  cur.subManual = true;
+  if (typeof cur.stopAutoSubtitleSync === "function") cur.stopAutoSubtitleSync();
+  saveSubDelay(cur.detail.id, cur.ep.episode, next, false);
   const label = document.getElementById("sub-delay-label");
   if (label) label.textContent = formatSubDelay(next);
   if (typeof cur.applySubtitleDelay === "function") cur.applySubtitleDelay();
   if (next === 0) toast("Subtitle kembali normal");
   else toast(`Subtitle digeser ${next > 0 ? "+" : ""}${next.toFixed(1)} detik`);
+}
+
+function cueActiveAt(cues, time) {
+  let lo = 0;
+  let hi = cues.length - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cues[mid].start <= time) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  for (let i = idx; i >= 0 && idx - i < 6; i--) {
+    if (time < cues[i].end && time >= cues[i].start) return true;
+  }
+  return false;
+}
+
+function computeAutoSubtitleDelay(cues, samples, maxShift = 12) {
+  if (!cues || !cues.length || !samples || samples.length < 120) return null;
+  let minT = Infinity;
+  let maxT = -Infinity;
+  for (const s of samples) {
+    if (s.t < minT) minT = s.t;
+    if (s.t > maxT) maxT = s.t;
+  }
+  if (maxT - minT < 45) return null;
+  const energy = samples.map((s) => s.e).filter((e) => e > 0).sort((a, b) => a - b);
+  if (energy.length < 60) return null;
+  const pct = (p) => energy[Math.min(energy.length - 1, Math.max(0, Math.floor(p * (energy.length - 1))))];
+  const floor = pct(0.2);
+  const high = pct(0.85);
+  if (!(high > floor * 1.25)) return null;
+  const threshold = floor + (high - floor) * 0.35;
+  const frames = samples.map((s) => ({ t: s.t, speech: s.e > threshold }));
+  if (frames.filter((f) => f.speech).length < 15) return null;
+  const scoreFor = (delay) => {
+    let score = 0;
+    for (const f of frames) {
+      const active = cueActiveAt(cues, f.t - delay);
+      if (f.speech) score += active ? 1 : -0.5;
+      else if (active) score -= 0.25;
+    }
+    return score / frames.length;
+  };
+  let bestDelay = 0;
+  let bestScore = -Infinity;
+  const step = 0.1;
+  for (let d = -maxShift; d <= maxShift + 1e-9; d += step) {
+    const s = scoreFor(Math.round(d * 10) / 10);
+    if (s > bestScore) {
+      bestScore = s;
+      bestDelay = d;
+    }
+  }
+  if (bestScore < 0.1) return null;
+  if (Math.abs(bestDelay) < 0.15) return 0;
+  if (bestScore - scoreFor(0) < 0.03) return null;
+  return Math.round(bestDelay * 10) / 10;
 }
 
 function buildShiftedVtt(cues, delay) {
@@ -751,7 +832,8 @@ function openPlayer(detail, ep) {
   const totalDuration = ep.duration_seconds || (saved && saved.duration) || 0;
   const initialPct = totalDuration > 0 ? Math.min(100, (resumeAt / totalDuration) * 100) : 0;
   const epTitle = ep.title && String(ep.title) !== String(ep.episode) ? ` • ${esc(ep.title)}` : "";
-  const initialSubDelay = ep.subtitle ? loadSubDelay(detail.id, ep.episode) : 0;
+  const subDelayEntry = ep.subtitle ? readSubDelayEntry(detail.id, ep.episode) : { value: 0, manual: false };
+  const initialSubDelay = subDelayEntry.value;
 
   document.body.classList.add("player-open");
   window.scrollTo(0, 0);
@@ -859,6 +941,7 @@ function openPlayer(detail, ep) {
     resumeAt,
     subEnabled: Boolean(ep.subtitle),
     subDelay: initialSubDelay,
+    subManual: subDelayEntry.manual,
     lastSavedAt: 0,
     lastTime: 0,
   };
@@ -924,6 +1007,7 @@ function openPlayer(detail, ep) {
         subCues = cues;
         applyTrackDelay();
         updateSubOverlay();
+        startAutoSubtitleSync();
       })
       .catch(() => {
         if (!state.current || state.current.video !== video) return;
@@ -980,16 +1064,110 @@ function openPlayer(detail, ep) {
   video.addEventListener("pause", updateSubOverlay);
   video.addEventListener("ended", updateSubOverlay);
   document.addEventListener("visibilitychange", kickSubtitleTick);
+  const autoSync = {
+    ctx: null,
+    source: null,
+    analyser: null,
+    buf: null,
+    timer: 0,
+    samples: [],
+    stopped: false,
+    lastT: -1,
+    lastCheck: 0,
+  };
+  const resumeAutoSyncAudio = () => {
+    if (autoSync.ctx && autoSync.ctx.state === "suspended") {
+      autoSync.ctx.resume().catch(() => {});
+    }
+  };
+  const stopAutoSubtitleSync = () => {
+    autoSync.stopped = true;
+    if (autoSync.timer) {
+      clearInterval(autoSync.timer);
+      autoSync.timer = 0;
+    }
+  };
+  const ensureAutoSyncAudio = () => {
+    if (autoSync.ctx) return true;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      const ctx = new AC();
+      const source = ctx.createMediaElementSource(video);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0;
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+      autoSync.ctx = ctx;
+      autoSync.source = source;
+      autoSync.analyser = analyser;
+      autoSync.buf = new Float32Array(analyser.fftSize);
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+  const finishAutoSync = (delay) => {
+    const cur = state.current;
+    if (!cur || cur.video !== video || cur.subManual) return;
+    stopAutoSubtitleSync();
+    cur.subDelay = delay;
+    saveSubDelay(cur.detail.id, cur.ep.episode, delay, true);
+    const label = document.getElementById("sub-delay-label");
+    if (label) label.textContent = formatSubDelay(delay);
+    if (typeof cur.applySubtitleDelay === "function") cur.applySubtitleDelay();
+    toast(delay === 0 ? "Subtitle sudah sinkron" : `Subtitle disinkronkan otomatis (${delay > 0 ? "+" : ""}${delay.toFixed(1)}s)`);
+  };
+  const startAutoSubtitleSync = () => {
+    if (autoSync.stopped || autoSync.timer || !subCues || !subCues.length) return;
+    if (!state.current || state.current.subManual) return;
+    if (!ensureAutoSyncAudio()) return;
+    autoSync.timer = setInterval(() => {
+      if (autoSync.stopped || !state.current || state.current.video !== video) return;
+      if (video.paused || video.ended || video.readyState < 2) return;
+      try {
+        autoSync.analyser.getFloatTimeDomainData(autoSync.buf);
+        let sum = 0;
+        for (let i = 0; i < autoSync.buf.length; i++) sum += autoSync.buf[i] * autoSync.buf[i];
+        const rms = Math.sqrt(sum / autoSync.buf.length);
+        const t = video.currentTime;
+        if (!isFinite(t) || t < 0.5) return;
+        if (Math.abs(t - autoSync.lastT) < 0.03) return;
+        autoSync.lastT = t;
+        autoSync.samples.push({ t, e: rms });
+        if (autoSync.samples.length > 1800) autoSync.samples.shift();
+        if (autoSync.samples.length < 150) return;
+        const now = Date.now();
+        if (now - autoSync.lastCheck < 2000) return;
+        autoSync.lastCheck = now;
+        const delay = computeAutoSubtitleDelay(subCues, autoSync.samples);
+        if (delay !== null) finishAutoSync(delay);
+      } catch (_) { /* ignore */ }
+    }, 100);
+  };
+  state.current.stopAutoSubtitleSync = stopAutoSubtitleSync;
+  video.addEventListener("play", resumeAutoSyncAudio);
+  document.addEventListener("pointerdown", resumeAutoSyncAudio);
+  document.addEventListener("keydown", resumeAutoSyncAudio);
   state.current.cleanup = () => {
+    stopAutoSubtitleSync();
     document.removeEventListener("fullscreenchange", fullscreenHandler);
     document.removeEventListener("webkitfullscreenchange", fullscreenHandler);
     document.removeEventListener("visibilitychange", kickSubtitleTick);
+    video.removeEventListener("play", resumeAutoSyncAudio);
+    document.removeEventListener("pointerdown", resumeAutoSyncAudio);
+    document.removeEventListener("keydown", resumeAutoSyncAudio);
     if (subRaf) cancelAnimationFrame(subRaf);
     subRaf = 0;
     if (trackBlobUrl) {
       URL.revokeObjectURL(trackBlobUrl);
       trackBlobUrl = null;
     }
+    try { if (autoSync.source) autoSync.source.disconnect(); } catch (_) { /* ignore */ }
+    try { if (autoSync.analyser) autoSync.analyser.disconnect(); } catch (_) { /* ignore */ }
+    try { if (autoSync.ctx && autoSync.ctx.state !== "closed") autoSync.ctx.close(); } catch (_) { /* ignore */ }
   };
 
   loadSubs();

@@ -256,10 +256,17 @@ Endpoint list (from `f9.a`, the Retrofit `BrowserApiService`):
     forces `video.muted=false` and `video.volume=1` on open.
 - Subtitle sync offset added on 2026-12-23: the player has −0.5s/+0.5s
   buttons, `[`/`]` keys, and a per-episode saved delay (`moviecine-sub-delay`)
-  to fix late subtitles from a different release. Checked with
-  `node --check public/app.js`; copied `public/app.js` and `public/style.css`
+  to fix late subtitles from a different release.
+- Auto subtitle sync added on 2026-12-23: while a subtitle episode plays, the
+  player samples audio energy from the video and matches it to the subtitle
+  cues, then applies the best offset (up to ±12s) once enough samples exist
+  (about 45s of playback). A manual −0.5s/+0.5s change turns auto sync off for
+  that episode. Checked with `node --check public/app.js` and a synthetic
+  Node test of `computeAutoSubtitleDelay` (offsets 0, 2.3, −3.7, 5.0, −1.2
+  recovered exactly; short and flat audio returned null). Copied `public/app.js`
   to `android/app/src/main/assets/web/`. Not tested in a browser or device:
-  visual check of the buttons, keys, overlay timing, and fullscreen track shift.
+  real audio capture, `createMediaElementSource` on HLS playback, audio staying
+  audible, visual check of the buttons/keys, and fullscreen track shift.
 - Not tested: full-length playback to the end, visual subtitle sync on
   episodes 2–10, physical audio output (VM only exposes `Dummy Output`),
   subtitles for titles other than Mr. Robot Season 1, visual checks of every
