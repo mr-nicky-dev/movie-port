@@ -23,7 +23,7 @@ API Python):
   disajikan langsung dari CDN Vercel.
 - `app.py` — entrypoint Flask untuk Vercel. Semua route `/api/*` dan `/stream/*`
   memakai ulang logika di `native/moviecine.py`.
-- `requirements.txt` — dependensi Python (`flask`, `requests`, `pycryptodome`).
+- `requirements.txt` — dependensi Python (`flask`, `requests`, `pycryptodome`, `psycopg2-binary`).
 - `vercel.json` — konfigurasi fungsi (`maxDuration` 60 detik) dan file yang ikut
   ke bundle.
 - `.vercelignore` — mengecualikan `source/`, `.git/`, dan file yang tidak perlu
@@ -45,8 +45,17 @@ Catatan Vercel:
 di token), jadi playlist dan segmen tetap jalan walau request masuk ke
 instance fungsi yang berbeda. Set `MOVIECINE_TOKEN_SECRET` di environment
 Vercel untuk kunci token sendiri (opsional).
-- Progres tontonan disimpan di `localStorage` browser. Server Vercel memakai
-`/tmp` untuk config/progres, jadi data server tidak permanen.
+- Akun login dan riwayat tontonan cloud memakai Postgres Supabase. Set
+  `DATABASE_URL` di Environment Variables Vercel (wajib untuk login):
+  `postgresql://postgres.<project-ref>:<password>@aws-1-us-west-2.pooler.supabase.com:5432/postgres`.
+  Pakai host pooler IPv4, bukan `db.<project-ref>.supabase.co` (IPv6 saja).
+  Tanpa `DATABASE_URL`, aplikasi tetap jalan dan progres tetap disimpan lokal
+  di browser, tetapi tombol login akan mengembalikan pesan belum aktif.
+- Progres tontonan tanpa login disimpan di `localStorage` browser. Setelah
+  login (nama pengguna + kata sandi), progres disimpan di akun dan disinkronkan
+  otomatis saat menonton, saat login di perangkat lain, dan lewat tombol
+  "Sinkronkan sekarang". Server Vercel memakai `/tmp` untuk config/progres,
+  jadi data server tanpa akun tidak permanen.
 - Segmen HLS dialirkan lewat fungsi Vercel. Respons fungsi dibatasi 4.5 MB,
   jadi segmen yang lebih besar dari itu akan gagal. Segmen uji `0000.ts`
   berukuran ~435 KB.
@@ -59,6 +68,10 @@ Vercel untuk kunci token sendiri (opsional).
   `0000.ts` (200, `video/mp2t`, 434656 byte).
 - `native/moviecine.py serve` tetap menyajikan `/`, `/app.js`, `/style.css`,
   `/hls.min.js`, dan `/api/home` setelah frontend pindah ke `public/`.
+- Login cloud (dengan `DATABASE_URL` Supabase pooler): register, login,
+  `/api/auth/me`, logout, simpan progres (`POST /api/progress`), daftar progres
+  (`GET /api/progress`), dan sinkron (`POST /api/progress/sync`) di server lokal
+  dan Flask test client (`app.py`). Preflight CORS `OPTIONS` juga diuji.
 
 ### Yang belum diuji
 
@@ -78,6 +91,9 @@ Fitur:
 - Semua tampilan web: beranda, pencarian, channel, detail serial, episode,
   pemutar sinematik, tema liquid glass, dan navigasi bawah mobile.
 - Progres tontonan disimpan di `SharedPreferences` dan `localStorage`.
+- Login akun (nama pengguna + kata sandi) lewat API Vercel untuk menyimpan
+  dan menyinkronkan riwayat tontonan di cloud, jadi data tetap ada saat ganti
+  perangkat atau browser dibersihkan.
 - Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK sebagai
   asset).
 - Server HLS lokal di `127.0.0.1` (`LocalProxy`) untuk tanda tangan URL dan

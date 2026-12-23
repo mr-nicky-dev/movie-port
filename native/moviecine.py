@@ -23,6 +23,7 @@ import http.server
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -458,6 +459,9 @@ def _send_json(handler, obj, status=200):
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    handler.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+    handler.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
     handler.end_headers()
     handler.wfile.write(body)
 
@@ -557,6 +561,320 @@ class ProgressStore:
             return dict(rec)
 
 
+class CloudError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def clean_progress(payload, old=None):
+    """Validate and normalize one watch-progress record."""
+    old = old or {}
+    vod_id = str(payload.get("vod_id") or "").strip()[:64]
+    try:
+        episode = int(payload.get("episode") or 0)
+        position = max(0.0, float(payload.get("position") or 0))
+        duration = max(0.0, float(payload.get("duration") or 0))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid progress values") from exc
+    if not vod_id or episode < 1 or episode > 100000:
+        raise ValueError("vod_id and episode are required")
+    if duration <= 0:
+        duration = float(old.get("duration") or 0)
+    if position > duration > 0:
+        position = duration
+    ended = bool(payload.get("completed")) or (
+        duration > 0 and position >= max(0.0, duration - 20)
+    )
+    rec = {
+        **old,
+        "vod_id": vod_id,
+        "episode": episode,
+        "position": round(position, 2),
+        "duration": round(duration, 2),
+        "completed": ended,
+        "updated": int(time.time()),
+    }
+    for field in ("vod_name", "pic", "episode_title"):
+        if payload.get(field) is not None:
+            rec[field] = str(payload.get(field))[:500]
+    return rec
+
+
+class CloudStore:
+    """Accounts and synced watch progress stored in Postgres (Supabase)."""
+
+    USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,24}$")
+    SESSION_TTL = 60 * 60 * 24 * 60
+    COLUMNS = ("vod_id", "episode", "position", "duration", "completed",
+               "vod_name", "pic", "episode_title", "updated")
+
+    def __init__(self):
+        self._schema_ready = False
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _url():
+        url = os.environ.get("DATABASE_URL") or os.environ.get("SUPABASE_DB_URL")
+        if not url:
+            raise CloudError("Login cloud belum aktif. Isi DATABASE_URL di server.", 503)
+        return url
+
+    def _connect(self):
+        try:
+            import psycopg2
+            return psycopg2.connect(self._url(), connect_timeout=8, sslmode="require")
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Database login sedang tidak bisa dihubungi. Coba lagi.", 502) from exc
+
+    def _prepare(self, cur):
+        if self._schema_ready:
+            return
+        with self._lock:
+            cur.execute("SELECT pg_advisory_xact_lock(774411)")
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS mc_users ("
+                "id SERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, "
+                "pw_salt TEXT NOT NULL, pw_hash TEXT NOT NULL, created_at BIGINT NOT NULL)"
+            )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS mc_sessions ("
+                "token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES mc_users(id) ON DELETE CASCADE, "
+                "created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL)"
+            )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS mc_progress ("
+                "user_id INTEGER NOT NULL REFERENCES mc_users(id) ON DELETE CASCADE, "
+                "vod_id TEXT NOT NULL, episode INTEGER NOT NULL, "
+                "position DOUBLE PRECISION NOT NULL DEFAULT 0, duration DOUBLE PRECISION NOT NULL DEFAULT 0, "
+                "completed BOOLEAN NOT NULL DEFAULT FALSE, vod_name TEXT, pic TEXT, episode_title TEXT, "
+                "updated BIGINT NOT NULL, PRIMARY KEY (user_id, vod_id, episode))"
+            )
+            self._schema_ready = True
+
+    @staticmethod
+    def _hash_password(password, salt=None):
+        salt_b = salt or secrets.token_bytes(16)
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_b, 150000)
+        return salt_b.hex(), digest.hex()
+
+    @staticmethod
+    def _clean_username(payload):
+        username = str((payload or {}).get("username") or "").strip().lower()
+        if not CloudStore.USERNAME_RE.match(username):
+            raise CloudError("Nama pengguna 3-24 karakter: huruf, angka, titik, garis bawah, atau strip.")
+        return username
+
+    @staticmethod
+    def _clean_password(payload):
+        password = str((payload or {}).get("password") or "")
+        if len(password) < 6 or len(password) > 128:
+            raise CloudError("Kata sandi harus 6-128 karakter.")
+        return password
+
+    def _start_session(self, cur, user_id):
+        token = secrets.token_urlsafe(32)
+        now = int(time.time())
+        cur.execute("DELETE FROM mc_sessions WHERE expires_at < %s", (now,))
+        cur.execute(
+            "INSERT INTO mc_sessions (token, user_id, created_at, expires_at) VALUES (%s, %s, %s, %s)",
+            (token, user_id, now, now + self.SESSION_TTL),
+        )
+        return token
+
+    def register(self, payload):
+        username = self._clean_username(payload)
+        password = self._clean_password(payload)
+        salt, digest = self._hash_password(password)
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                try:
+                    cur.execute(
+                        "INSERT INTO mc_users (username, pw_salt, pw_hash, created_at) "
+                        "VALUES (%s, %s, %s, %s) RETURNING id",
+                        (username, salt, digest, int(time.time())),
+                    )
+                except Exception as exc:
+                    if exc.__class__.__name__ == "UniqueViolation":
+                        raise CloudError("Nama pengguna sudah dipakai. Coba nama lain.", 409) from exc
+                    raise
+                user_id = cur.fetchone()[0]
+                token = self._start_session(cur, user_id)
+            return {"token": token, "user": {"id": user_id, "username": username}}
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal membuat akun. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    def login(self, payload):
+        username = str((payload or {}).get("username") or "").strip().lower()
+        password = str((payload or {}).get("password") or "")
+        if not username or not password:
+            raise CloudError("Isi nama pengguna dan kata sandi.")
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                cur.execute(
+                    "SELECT id, pw_salt, pw_hash FROM mc_users WHERE username = %s", (username,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise CloudError("Nama pengguna atau kata sandi salah.", 401)
+                user_id, salt, digest = row
+                _, check = self._hash_password(password, bytes.fromhex(salt))
+                if not hmac.compare_digest(check, digest):
+                    raise CloudError("Nama pengguna atau kata sandi salah.", 401)
+                token = self._start_session(cur, user_id)
+            return {"token": token, "user": {"id": user_id, "username": username}}
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal masuk. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    def logout(self, token):
+        if not token:
+            return
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                cur.execute("DELETE FROM mc_sessions WHERE token = %s", (token,))
+        except CloudError:
+            raise
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+    def session_user(self, token):
+        if not token:
+            raise CloudError("Belum masuk ke akun.", 401)
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                cur.execute(
+                    "SELECT u.id, u.username FROM mc_sessions s "
+                    "JOIN mc_users u ON u.id = s.user_id "
+                    "WHERE s.token = %s AND s.expires_at > %s",
+                    (token, int(time.time())),
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise CloudError("Sesi berakhir. Silakan masuk lagi.", 401)
+                return {"id": row[0], "username": row[1]}
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Database login sedang tidak bisa dihubungi. Coba lagi.", 502) from exc
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _record(row):
+        rec = dict(zip(CloudStore.COLUMNS, row))
+        rec["completed"] = bool(rec.get("completed"))
+        return rec
+
+    def _all(self, cur, user_id):
+        cur.execute(
+            "SELECT " + ", ".join(self.COLUMNS) + " FROM mc_progress "
+            "WHERE user_id = %s ORDER BY updated DESC LIMIT 200",
+            (user_id,),
+        )
+        return [self._record(row) for row in cur.fetchall()]
+
+    def progress_for_user(self, user_id):
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                return self._all(cur, user_id)
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal memuat riwayat dari cloud.", 502) from exc
+        finally:
+            conn.close()
+
+    def _upsert(self, cur, user_id, payload):
+        vod_id = str((payload or {}).get("vod_id") or "").strip()[:64]
+        try:
+            episode = int((payload or {}).get("episode") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("invalid progress values")
+        cur.execute(
+            "SELECT " + ", ".join(self.COLUMNS) + " FROM mc_progress "
+            "WHERE user_id = %s AND vod_id = %s AND episode = %s",
+            (user_id, vod_id, episode),
+        )
+        row = cur.fetchone()
+        old = self._record(row) if row else None
+        rec = clean_progress(payload, old)
+        cur.execute(
+            "INSERT INTO mc_progress (user_id, vod_id, episode, position, duration, completed, "
+            "vod_name, pic, episode_title, updated) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (user_id, vod_id, episode) DO UPDATE SET "
+            "position = EXCLUDED.position, duration = EXCLUDED.duration, "
+            "completed = EXCLUDED.completed, "
+            "vod_name = COALESCE(EXCLUDED.vod_name, mc_progress.vod_name), "
+            "pic = COALESCE(EXCLUDED.pic, mc_progress.pic), "
+            "episode_title = COALESCE(EXCLUDED.episode_title, mc_progress.episode_title), "
+            "updated = EXCLUDED.updated WHERE EXCLUDED.updated >= mc_progress.updated RETURNING "
+            + ", ".join(self.COLUMNS),
+            (user_id, rec["vod_id"], rec["episode"], rec["position"], rec["duration"],
+             rec["completed"], rec.get("vod_name"), rec.get("pic"), rec.get("episode_title"),
+             rec["updated"]),
+        )
+        saved = cur.fetchone()
+        if saved:
+            return self._record(saved)
+        return old or rec
+
+    def progress_update(self, user_id, payload):
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                return self._upsert(cur, user_id, payload)
+        except (CloudError, ValueError):
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal menyimpan progres ke cloud.", 502) from exc
+        finally:
+            conn.close()
+
+    def progress_sync(self, user_id, items):
+        if not isinstance(items, list):
+            raise CloudError("Format riwayat tidak valid.")
+        items = [item for item in items[:500] if isinstance(item, dict)]
+        conn = self._connect()
+        try:
+            with conn, conn.cursor() as cur:
+                self._prepare(cur)
+                for item in items:
+                    try:
+                        self._upsert(cur, user_id, item)
+                    except (ValueError, TypeError):
+                        continue
+                return self._all(cur, user_id)
+        except CloudError:
+            raise
+        except Exception as exc:
+            raise CloudError("Gagal menyinkronkan riwayat.", 502) from exc
+        finally:
+            conn.close()
+
+
 class WebApp:
     """Local streaming UI server with HLS signing, progress, and subtitles."""
 
@@ -574,6 +892,7 @@ class WebApp:
         self.port = port
         self.client = Client()
         self.progress = ProgressStore()
+        self.cloud = CloudStore()
         self.streams = {}
         self.stream_lock = threading.Lock()
         self.api_lock = threading.Lock()
@@ -821,6 +1140,13 @@ class WebApp:
         handler.end_headers()
         handler.wfile.write(body)
 
+    @staticmethod
+    def _token(handler):
+        raw = handler.headers.get("Authorization") or ""
+        if raw[:7].lower() == "bearer ":
+            return raw[7:].strip()
+        return ""
+
     def handle_get(self, handler):
         parts = urllib.parse.urlsplit(handler.path)
         path = parts.path
@@ -868,8 +1194,17 @@ class WebApp:
                     _send_json(handler, {"error": "missing id"}, 400)
                 else:
                     _send_json(handler, self.api_detail(vid))
+            elif path == "/api/auth/me":
+                user = self.cloud.session_user(self._token(handler))
+                _send_json(handler, {"user": user})
             elif path == "/api/progress":
-                _send_json(handler, {"items": self.progress.all()})
+                token = self._token(handler)
+                if token:
+                    user = self.cloud.session_user(token)
+                    items = self.cloud.progress_for_user(user["id"])
+                else:
+                    items = self.progress.all()
+                _send_json(handler, {"items": items})
             elif path == "/api/image":
                 url = (query.get("url") or [""])[0]
                 if not url:
@@ -896,6 +1231,8 @@ class WebApp:
                     handler.send_error(404)
             else:
                 handler.send_error(404)
+        except CloudError as exc:
+            _send_json(handler, {"error": str(exc)}, exc.status)
         except ApiError as exc:
             _send_json(handler, {"error": str(exc)}, 502)
         except Exception as exc:
@@ -903,18 +1240,43 @@ class WebApp:
 
     def handle_post(self, handler):
         parts = urllib.parse.urlsplit(handler.path)
-        if parts.path != "/api/progress":
-            handler.send_error(404)
-            return
+        path = parts.path
         try:
             length = int(handler.headers.get("Content-Length") or 0)
-            if length <= 0 or length > 65536:
+            if length < 0 or length > 262144:
                 raise ValueError("invalid body")
-            payload = json.loads(handler.rfile.read(length).decode("utf-8"))
-            record = self.progress.update(payload)
-            _send_json(handler, record)
+            payload = {}
+            if length > 0:
+                payload = json.loads(handler.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("invalid body")
+            token = self._token(handler)
+            if path == "/api/auth/register":
+                _send_json(handler, self.cloud.register(payload))
+            elif path == "/api/auth/login":
+                _send_json(handler, self.cloud.login(payload))
+            elif path == "/api/auth/logout":
+                self.cloud.logout(token)
+                _send_json(handler, {"ok": True})
+            elif path == "/api/progress/sync":
+                user = self.cloud.session_user(token)
+                items = self.cloud.progress_sync(user["id"], payload.get("items") or [])
+                _send_json(handler, {"items": items})
+            elif path == "/api/progress":
+                if token:
+                    user = self.cloud.session_user(token)
+                    record = self.cloud.progress_update(user["id"], payload)
+                else:
+                    record = self.progress.update(payload)
+                _send_json(handler, record)
+            else:
+                handler.send_error(404)
+        except CloudError as exc:
+            _send_json(handler, {"error": str(exc)}, exc.status)
         except (ValueError, json.JSONDecodeError) as exc:
             _send_json(handler, {"error": str(exc)}, 400)
+        except Exception:
+            _send_json(handler, {"error": "Terjadi kesalahan server. Coba lagi."}, 502)
 
     def serve_forever(self):
         app = self
@@ -928,6 +1290,13 @@ class WebApp:
 
             def do_POST(self):
                 app.handle_post(self)
+
+            def do_OPTIONS(self):
+                self.send_response(204)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.end_headers()
 
         self.httpd = http.server.ThreadingHTTPServer((self.host, self.port), Handler)
         self.httpd.daemon_threads = True

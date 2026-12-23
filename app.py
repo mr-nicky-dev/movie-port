@@ -85,3 +85,12 @@ def stream_route(subpath):
 @app.route("/favicon.ico")
 def favicon():
     return Response(status=204)
+
+
+@app.after_request
+def add_cors(resp):
+    if request.path.startswith("/api/"):
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return resp

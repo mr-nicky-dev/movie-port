@@ -18,6 +18,10 @@
     <nav class="nav">
       <button class="nav-btn" id="nav-home" type="button">Beranda</button>
     </nav>
+    <button class="account-btn" id="account-btn" type="button" title="Masuk atau daftar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+      <span id="account-label">Masuk</span>
+    </button>
     <div class="theme-dots" id="theme-dots" aria-label="Pilih tema">
       <button class="theme-dot" data-theme-pick="default" type="button" title="Tema Merah"></button>
       <button class="theme-dot" data-theme-pick="ocean" type="button" title="Tema Biru"></button>
@@ -51,6 +55,35 @@
       <span>Tema</span>
     </button>
   </nav>
+
+  <div class="auth-modal" id="auth-modal" hidden>
+    <div class="auth-backdrop" data-auth-close></div>
+    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <button class="auth-close" type="button" data-auth-close aria-label="Tutup">✕</button>
+      <span class="eyebrow">Akun MovieCine</span>
+      <h2 id="auth-title">Masuk</h2>
+      <p class="auth-sub" id="auth-sub">Simpan riwayat tontonan di akun. Data tetap ada walau ganti perangkat atau browser dibersihkan.</p>
+      <form id="auth-form" autocomplete="on">
+        <label class="auth-field">Nama pengguna
+          <input id="auth-username" name="username" autocomplete="username" maxlength="24" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label class="auth-field">Kata sandi
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required>
+        </label>
+        <p class="auth-error" id="auth-error" role="alert"></p>
+        <button class="primary-btn auth-submit" id="auth-submit" type="submit">Masuk</button>
+      </form>
+      <div class="auth-account" id="auth-account" hidden>
+        <div class="auth-user-row"><span class="save-dot"></span> Masuk sebagai <strong id="auth-username-label"></strong></div>
+        <p class="auth-sync" id="auth-sync-text">Riwayat tontonan autotersimpan ke akun ini di semua perangkat.</p>
+        <div class="btn-row">
+          <button class="primary-btn" id="auth-sync-btn" type="button">Sinkronkan sekarang</button>
+          <button class="secondary-btn" id="auth-logout-btn" type="button">Keluar</button>
+        </div>
+      </div>
+      <button class="auth-switch" id="auth-switch" type="button">Belum punya akun? Daftar sekarang</button>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="status"></div>
 

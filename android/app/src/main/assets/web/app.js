@@ -104,7 +104,9 @@ async function api(url, options) {
     data = {};
   }
   if (!res.ok) {
-    throw new Error(data.error || `Permintaan gagal (${res.status})`);
+    const error = new Error(data.error || `Permintaan gagal (${res.status})`);
+    error.status = res.status;
+    throw error;
   }
   return data;
 }
@@ -147,6 +149,41 @@ function buildProgressPayload(completed) {
 }
 
 const PROGRESS_STORE_KEY = "moviecine-progress";
+const AUTH_KEY = "moviecine-auth";
+/* In the Android APK the page is served from 127.0.0.1, so account calls go
+   straight to the hosted API. In a normal browser, relative URLs are used. */
+const CLOUD_BASE = /MovieCineApp/i.test(navigator.userAgent) ? "https://movie-cine-two.vercel.app" : "";
+let auth = loadAuth();
+let cloudProgress = [];
+let authMode = "login";
+
+function loadAuth() {
+  try {
+    const data = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    if (data && data.token) {
+      return { token: String(data.token), username: String(data.username || "") };
+    }
+  } catch (_) { /* ignore */ }
+  return null;
+}
+
+function saveAuth(data) {
+  auth = data;
+  try {
+    if (data) localStorage.setItem(AUTH_KEY, JSON.stringify(data));
+    else localStorage.removeItem(AUTH_KEY);
+  } catch (_) { /* ignore */ }
+}
+
+function authHeaders(extra) {
+  const headers = Object.assign({}, extra || {});
+  if (auth && auth.token) headers.Authorization = "Bearer " + auth.token;
+  return headers;
+}
+
+function cloudUrl(path) {
+  return CLOUD_BASE + path;
+}
 
 function loadLocalProgress() {
   try {
@@ -200,41 +237,95 @@ function saveLocalProgress(payload) {
 
 function mergeProgressRecords(serverItems) {
   const merged = {};
-  (serverItems || []).forEach((r) => {
-    if (r && r.vod_id && r.episode) {
-      merged[localProgressKey(r.vod_id, r.episode)] = r;
-    }
-  });
-  Object.values(loadLocalProgress()).forEach((r) => {
+  const add = (r) => {
     if (!r || !r.vod_id || !r.episode) return;
     const key = localProgressKey(r.vod_id, r.episode);
     const cur = merged[key];
     if (!cur || (r.updated || 0) > (cur.updated || 0)) merged[key] = r;
-  });
+  };
+  (serverItems || []).forEach(add);
+  (cloudProgress || []).forEach(add);
+  Object.values(loadLocalProgress()).forEach(add);
   return Object.values(merged).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+}
+
+function upsertCloudProgress(record) {
+  if (!record || !record.vod_id || !record.episode) return;
+  const key = localProgressKey(record.vod_id, record.episode);
+  const idx = cloudProgress.findIndex((r) => localProgressKey(r.vod_id, r.episode) === key);
+  if (idx >= 0) {
+    if ((record.updated || 0) >= (cloudProgress[idx].updated || 0)) cloudProgress[idx] = record;
+  } else {
+    cloudProgress.push(record);
+  }
+  cloudProgress.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (cloudProgress.length > 200) cloudProgress.length = 200;
+  cacheCloudToLocal([record]);
+}
+
+function cacheCloudToLocal(items) {
+  try {
+    const local = loadLocalProgress();
+    (items || []).forEach((r) => {
+      if (!r || !r.vod_id || !r.episode) return;
+      const key = localProgressKey(r.vod_id, r.episode);
+      const cur = local[key];
+      if (!cur || (r.updated || 0) >= (cur.updated || 0)) local[key] = r;
+    });
+    const ordered = Object.values(local)
+      .sort((a, b) => (b.updated || 0) - (a.updated || 0))
+      .slice(0, 100);
+    const trimmed = {};
+    ordered.forEach((r) => { trimmed[localProgressKey(r.vod_id, r.episode)] = r; });
+    localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(trimmed));
+  } catch (_) { /* ignore */ }
+}
+
+function applyRecordToState(record) {
+  if (!record) return;
+  if (state.current && String(record.vod_id) === String(state.current.detail.id) &&
+      Number(record.episode) === Number(state.current.ep.episode)) {
+    state.current.ep.progress = record;
+  }
+  if (state.detail && String(state.detail.id) === String(record.vod_id)) {
+    const ep = state.detail.episodes.find((e) => e.episode === Number(record.episode));
+    if (ep) ep.progress = record;
+  }
 }
 
 function postProgress(payload) {
   if (!payload || (!payload.position && !payload.completed)) return;
   state.lastPayload = payload;
   saveLocalProgress(payload);
-  fetch("/api/progress", {
+  const useCloud = Boolean(auth && auth.token);
+  const url = useCloud ? cloudUrl("/api/progress") : "/api/progress";
+  const headers = useCloud
+    ? authHeaders({ "Content-Type": "application/json" })
+    : { "Content-Type": "application/json" };
+  if (useCloud) {
+    const local = loadLocalProgress();
+    const rec = local[localProgressKey(payload.vod_id, payload.episode)];
+    if (rec) upsertCloudProgress(rec);
+  }
+  fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(payload),
     keepalive: true,
   })
-    .then((res) => (res.ok ? res.json() : null))
+    .then((res) => {
+      if (useCloud && res.status === 401) {
+        saveAuth(null);
+        cloudProgress = [];
+        updateAccountUI();
+        return null;
+      }
+      return res.ok ? res.json() : null;
+    })
     .then((record) => {
       if (!record) return;
-      if (state.current && String(record.vod_id) === String(state.current.detail.id) &&
-          Number(record.episode) === Number(state.current.ep.episode)) {
-        state.current.ep.progress = record;
-      }
-      if (state.detail && String(state.detail.id) === String(record.vod_id)) {
-        const ep = state.detail.episodes.find((e) => e.episode === Number(record.episode));
-        if (ep) ep.progress = record;
-      }
+      applyRecordToState(record);
+      if (useCloud) upsertCloudProgress(record);
     })
     .catch(() => {});
 }
@@ -753,18 +844,23 @@ function renderDetail(d, autoPlayEp) {
   }
 }
 
+function applyProgressToDetail(d) {
+  const merged = mergeProgressRecords((d.episodes || []).map((ep) => ep.progress).filter(Boolean));
+  const byKey = {};
+  merged.forEach((r) => { byKey[localProgressKey(r.vod_id, r.episode)] = r; });
+  (d.episodes || []).forEach((ep) => {
+    const rec = byKey[localProgressKey(d.id, ep.episode)];
+    if (rec) ep.progress = rec;
+  });
+  return d;
+}
+
 async function openDetail(id, autoPlayEp) {
   closePlayer();
   app.innerHTML = loadingHtml("Memuat detail film...");
   try {
     const d = await api("/api/detail?id=" + encodeURIComponent(id));
-    const local = loadLocalProgress();
-    (d.episodes || []).forEach((ep) => {
-      const saved = local[localProgressKey(d.id, ep.episode)];
-      if (saved && (!ep.progress || (saved.updated || 0) > (ep.progress.updated || 0))) {
-        ep.progress = saved;
-      }
-    });
+    applyProgressToDetail(d);
     state.detail = d;
     renderDetail(d, autoPlayEp);
     setBottomActive("home");
@@ -915,15 +1011,212 @@ window.addEventListener("beforeunload", () => {
   const payload = buildProgressPayload(false);
   if (!payload || payload.position <= 1) return;
   saveLocalProgress(payload);
-  const body = new Blob([JSON.stringify(payload)], { type: "application/json" });
   try {
-    navigator.sendBeacon("/api/progress", body);
+    if (auth && auth.token) {
+      fetch(cloudUrl("/api/progress"), {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+        keepalive: true,
+      });
+    } else {
+      const body = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      navigator.sendBeacon("/api/progress", body);
+    }
   } catch (_) {
     /* ignore */
   }
 });
 
+/* ------------------------------------------------------------------ */
+/* Account modal + cloud sync                                          */
+/* ------------------------------------------------------------------ */
+function updateAuthModeUi() {
+  if (auth) return;
+  const sw = document.getElementById("auth-switch");
+  const btn = document.getElementById("auth-submit");
+  const title = document.getElementById("auth-title");
+  const pw = document.getElementById("auth-password");
+  if (!sw || !btn || !title) return;
+  sw.textContent = authMode === "register" ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar sekarang";
+  btn.textContent = authMode === "register" ? "Daftar" : "Masuk";
+  title.textContent = authMode === "register" ? "Daftar Akun" : "Masuk";
+  if (pw) pw.autocomplete = authMode === "register" ? "new-password" : "current-password";
+}
+
+function updateAccountUI() {
+  const label = document.getElementById("account-label");
+  const accountBtn = document.getElementById("account-btn");
+  if (label && accountBtn) {
+    label.textContent = auth ? auth.username : "Masuk";
+    accountBtn.classList.toggle("logged-in", Boolean(auth));
+    accountBtn.title = auth ? `Akun: ${auth.username}` : "Masuk atau daftar";
+  }
+  const form = document.getElementById("auth-form");
+  const account = document.getElementById("auth-account");
+  const sub = document.getElementById("auth-sub");
+  const sw = document.getElementById("auth-switch");
+  const title = document.getElementById("auth-title");
+  if (!form || !account || !title || !sub || !sw) return;
+  if (auth) {
+    form.hidden = true;
+    sw.hidden = true;
+    account.hidden = false;
+    title.textContent = "Akun Saya";
+    sub.textContent = "Riwayat tontonan tersimpan di akun dan tersinkron di semua perangkat.";
+    const nameEl = document.getElementById("auth-username-label");
+    if (nameEl) nameEl.textContent = auth.username;
+  } else {
+    form.hidden = false;
+    sw.hidden = false;
+    account.hidden = true;
+    sub.textContent = "Simpan riwayat tontonan di akun. Data tetap ada walau ganti perangkat atau browser dibersihkan.";
+    updateAuthModeUi();
+  }
+}
+
+function openAuthModal() {
+  const modal = document.getElementById("auth-modal");
+  if (!modal) return;
+  const errorEl = document.getElementById("auth-error");
+  if (errorEl) errorEl.textContent = "";
+  updateAccountUI();
+  modal.hidden = false;
+  if (!auth) {
+    setTimeout(() => {
+      const input = document.getElementById("auth-username");
+      if (input) input.focus();
+    }, 30);
+  }
+}
+
+function closeAuthModal() {
+  const modal = document.getElementById("auth-modal");
+  if (modal) modal.hidden = true;
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  const usernameEl = document.getElementById("auth-username");
+  const passwordEl = document.getElementById("auth-password");
+  const errorEl = document.getElementById("auth-error");
+  const btn = document.getElementById("auth-submit");
+  if (!usernameEl || !passwordEl || !btn) return;
+  const username = usernameEl.value.trim();
+  const password = passwordEl.value;
+  if (errorEl) errorEl.textContent = "";
+  const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+  btn.disabled = true;
+  btn.textContent = authMode === "register" ? "Mendaftar..." : "Masuk...";
+  try {
+    const data = await api(cloudUrl(endpoint), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    saveAuth({ token: data.token, username: data.user.username });
+    passwordEl.value = "";
+    await syncLocalToCloud(true, false);
+    toast(authMode === "register" ? `Akun ${data.user.username} dibuat` : `Masuk sebagai ${data.user.username}`);
+    closeAuthModal();
+    updateAccountUI();
+    if (!state.current) showHome();
+  } catch (err) {
+    if (errorEl) errorEl.textContent = err.message || "Gagal. Coba lagi.";
+  } finally {
+    btn.disabled = false;
+    updateAuthModeUi();
+  }
+}
+
+async function syncLocalToCloud(silent, rerender = true) {
+  if (!auth) return;
+  const localItems = Object.values(loadLocalProgress());
+  try {
+    const res = await api(cloudUrl("/api/progress/sync"), {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ items: localItems }),
+    });
+    cloudProgress = res.items || [];
+    cacheCloudToLocal(cloudProgress);
+    if (!silent) toast("Riwayat tontonan tersinkron");
+    if (rerender && !state.current) showHome();
+  } catch (err) {
+    if (err.status === 401) {
+      saveAuth(null);
+      cloudProgress = [];
+      updateAccountUI();
+      if (!silent) toast("Sesi berakhir. Silakan masuk lagi.");
+    } else if (!silent) {
+      toast(err.message || "Gagal sinkron");
+    }
+  }
+}
+
+async function logoutAuth() {
+  if (auth && auth.token) {
+    fetch(cloudUrl("/api/auth/logout"), {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: "{}",
+    }).catch(() => {});
+  }
+  saveAuth(null);
+  cloudProgress = [];
+  updateAccountUI();
+  toast("Kamu sudah keluar");
+  if (!state.current) showHome();
+}
+
+const accountBtnEl = document.getElementById("account-btn");
+if (accountBtnEl) accountBtnEl.addEventListener("click", openAuthModal);
+const authModalEl = document.getElementById("auth-modal");
+if (authModalEl) {
+  authModalEl.addEventListener("click", (event) => {
+    if (event.target.closest("[data-auth-close]")) closeAuthModal();
+  });
+  const authForm = document.getElementById("auth-form");
+  if (authForm) authForm.addEventListener("submit", submitAuth);
+  const authSwitch = document.getElementById("auth-switch");
+  if (authSwitch) {
+    authSwitch.addEventListener("click", () => {
+      authMode = authMode === "register" ? "login" : "register";
+      const errorEl = document.getElementById("auth-error");
+      if (errorEl) errorEl.textContent = "";
+      updateAuthModeUi();
+      updateAccountUI();
+    });
+  }
+  const logoutBtn = document.getElementById("auth-logout-btn");
+  if (logoutBtn) logoutBtn.addEventListener("click", logoutAuth);
+  const syncBtn = document.getElementById("auth-sync-btn");
+  if (syncBtn) syncBtn.addEventListener("click", () => syncLocalToCloud(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !authModalEl.hidden) closeAuthModal();
+  });
+}
+
+async function boot() {
+  if (auth && auth.token) {
+    try {
+      const me = await api(cloudUrl("/api/auth/me"), { headers: authHeaders() });
+      if (me && me.user && me.user.username) {
+        saveAuth({ token: auth.token, username: me.user.username });
+      }
+      await syncLocalToCloud(true, false);
+    } catch (err) {
+      if (err.status === 401) {
+        saveAuth(null);
+        cloudProgress = [];
+      }
+    }
+  }
+  updateAccountUI();
+  showHome();
+}
+
 let savedTheme = "default";
 try { savedTheme = localStorage.getItem("moviecine-theme") || "default"; } catch (_) { /* ignore */ }
 applyTheme(savedTheme);
-showHome();
+boot();

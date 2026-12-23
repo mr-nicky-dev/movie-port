@@ -38,6 +38,8 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
+        // Marks the WebView so app.js can call the hosted account API directly.
+        s.setUserAgentString(s.getUserAgentString() + " MovieCineApp/" + VERSION_NAME);
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient());
         setContentView(webView);
