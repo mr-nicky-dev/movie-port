@@ -1088,8 +1088,12 @@ class WebApp:
 
     @staticmethod
     def _google_config():
-        client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-        client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+        client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip().strip("\"'")
+        client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip().strip("\"'")
+        # Tolerate a secret pasted twice (common copy/paste mistake).
+        half = len(client_secret) // 2
+        if half >= 10 and len(client_secret) % 2 == 0 and client_secret[:half] == client_secret[half:]:
+            client_secret = client_secret[:half]
         if not client_id or not client_secret:
             raise CloudError(
                 "Login Google belum aktif. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di server.",
