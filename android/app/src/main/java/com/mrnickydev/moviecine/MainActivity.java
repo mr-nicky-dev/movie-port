@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -25,7 +26,7 @@ import java.io.File;
 
 /** Loads the hosted MovieCine site directly in a WebView with native update and Google login. */
 public class MainActivity extends Activity {
-    public static final String VERSION_NAME = "1.3.5";
+    public static final String VERSION_NAME = "1.3.6";
     private static final String APP_URL = "https://movie.nickystore.my.id/";
     private static final String APP_HOST = "movie.nickystore.my.id";
 
@@ -124,6 +125,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void checkUpdate() {
             runOnUiThread(() -> checkForUpdate(false));
+        }
+
+        @JavascriptInterface
+        public void setLandscape(final boolean enabled) {
+            runOnUiThread(() -> {
+                try {
+                    setRequestedOrientation(enabled
+                            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                } catch (Exception ignored) { /* ignore */ }
+            });
         }
 
         @JavascriptInterface

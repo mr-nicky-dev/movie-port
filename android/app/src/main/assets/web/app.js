@@ -509,7 +509,10 @@ function togglePlayerFullscreen(force) {
   const btn = document.getElementById("player-fs-btn");
   if (btn) btn.textContent = on ? "⛶ Keluar Layar Penuh" : "⛶ Layar Penuh";
   try {
-    if (on) {
+    const native = window.MovieCineApp;
+    if (native && typeof native.setLandscape === "function") {
+      native.setLandscape(on);
+    } else if (on) {
       if (screen.orientation && screen.orientation.lock) {
         const p = screen.orientation.lock("landscape");
         if (p && p.catch) p.catch(() => {});
@@ -525,6 +528,13 @@ function togglePlayerFullscreen(force) {
 
 function closePlayer() {
   document.body.classList.remove("player-open");
+  if (document.body.classList.contains("player-fs")) {
+    try {
+      const native = window.MovieCineApp;
+      if (native && typeof native.setLandscape === "function") native.setLandscape(false);
+      else if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    } catch (_) { /* ignore */ }
+  }
   document.body.classList.remove("player-fs");
   if (state.current) {
     const payload = buildProgressPayload(false);
