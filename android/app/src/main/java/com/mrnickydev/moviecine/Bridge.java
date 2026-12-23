@@ -11,17 +11,29 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-/** Small Java bridge used by the Rust core for player launch, progress and APK updates. */
+/** Small Java bridge for player launch, progress and APK updates. */
 public final class Bridge {
-    static {
-        System.loadLibrary("main");
-    }
+    private static Context appCtx;
 
     private Bridge() {}
 
-    /** Called from PlayerActivity; implemented in Rust (lib.rs). */
-    public static native void onProgress(
-            String vodId, int episode, long positionMs, long durationMs, boolean completed);
+    public static void init(Context ctx) {
+        if (ctx != null) {
+            appCtx = ctx.getApplicationContext();
+            ProgressStore.init(appCtx);
+        }
+    }
+
+    /** Called from PlayerActivity when position changes or an episode ends. */
+    public static void onProgress(String vodId, int episode, long positionMs,
+                                  long durationMs, boolean completed) {
+        if (appCtx == null || vodId == null || vodId.isEmpty()) return;
+        try {
+            ProgressStore.update(appCtx, vodId, episode,
+                    positionMs / 1000.0, durationMs / 1000.0, completed,
+                    null, null, null);
+        } catch (Throwable ignored) {}
+    }
 
     public static void play(Context ctx, String url, String title, String vodId, int episode,
                             String subtitleUrl, long startMs) {

@@ -27,10 +27,13 @@ only. Never run the APK in an emulator or full emulation on Linux.
 - `app.py` — Flask entrypoint for Vercel. Wraps `native.moviecine.WebApp` for
   `/api/*` and `/stream/*`.
 - `vercel.json`, `.vercelignore`, `requirements.txt` — Vercel deployment.
-- `android/` — native Rust + egui Android app (no WebView). Video plays via
-  Android `MediaPlayer` bridge. `android/build.sh` builds the arm64 APK and
-  signs it with a keystore fetched from private repo `mr-nicky-dev/keystore`
-  through `gh`.
+- `android/` — pure Java Android app (no WebView, no external libraries).
+  UI uses Android Views (`MainActivity`), video plays via `PlayerActivity`
+  (`MediaPlayer`), API uses `ApiClient` with `HttpURLConnection`/`javax.crypto`,
+  HLS proxy is `LocalProxy`, progress is `ProgressStore`, updates are
+  `UpdateChecker`. SRT subtitles live in `android/app/src/main/assets/`.
+  `android/build.sh` builds `MovieCine-v<version>.apk` and signs it with a
+  keystore fetched from private repo `mr-nicky-dev/keystore` through `gh`.
 - `native/subtitles/mr-robot-s01/` — SRT files for Mr. Robot S01 E01-E10,
   served as WebVTT at `/api/subtitle/<vod_id>/<episode>.vtt`.
 - `scripts/` — Waydroid launcher and installer; `config/` — binder config;
@@ -72,8 +75,9 @@ only. Never run the APK in an emulator or full emulation on Linux.
 - Python syntax/basic check: `python3 -m py_compile app.py native/moviecine.py`
 - Frontend/API check (local): run `python3 native/moviecine.py serve` and test
   endpoints, or Flask test client on `app.py`.
-- Android build (only if SDK/NDK/rust target exist): `./android/build.sh`.
-  Do not emulate. Document untested device behavior.
+- Android build (needs Android SDK platform 35, build-tools 35.0.1, JDK 17):
+  `JAVA_HOME=... ANDROID_HOME=... ./android/build.sh`. Do not emulate.
+  Document untested device behavior.
 - Keep test notes updated in `README.md` / `native/README.md`.
 
 ## Git workflow and rollback

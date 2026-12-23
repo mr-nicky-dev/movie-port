@@ -66,36 +66,38 @@ Vercel untuk kunci token sendiri (opsional).
   sana.
 - Pemutaran video penuh di browser pada deployment Vercel.
 
-## Aplikasi Android (Rust, tanpa WebView)
+## Aplikasi Android (Java murni, ringan, tanpa WebView)
 
-APK Android native ada di folder `android/`. UI dirender langsung dengan
-**Rust + egui (OpenGL/glow)** tanpa WebView. Pemutaran video memakai
-`MediaPlayer` Android lewat jembatan Java kecil (`PlayerActivity`).
+APK Android ada di folder `android/`. Aplikasi ditulis dengan **Java murni**
+tanpa library luar dan tanpa kode native. UI memakai Android View, pemutaran
+video memakai `MediaPlayer` (`PlayerActivity`), dan jaringan memakai
+`HttpURLConnection` + `javax.crypto` + `org.json` bawaan Android.
 
 Fitur:
 - Beranda (populer + channel), pencarian, detail serial, episode.
-- Progres tontonan disimpan lokal (`progress.json`) dan tampil di menu
+- Progres tontonan disimpan lokal di `SharedPreferences` dan tampil di menu
   "Lanjut".
-- Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK).
-- Server HLS lokal di `127.0.0.1` (Rust) untuk tanda tangan URL dan proxy
-  segmen.
+- Subtitle Indonesia untuk Mr. Robot S01 (file SRT ikut di dalam APK sebagai
+  asset).
+- Server HLS lokal di `127.0.0.1` (`LocalProxy`) untuk tanda tangan URL dan
+  proxy segmen.
+- 5 tema warna (Merah default, Biru, Hijau, Ungu, Amber).
 - **Update di aplikasi**: app memeriksa
   `https://api.github.com/repos/mr-nicky-dev/movie-port/releases/latest`,
   mengunduh APK dari aset Release terbaru, lalu membuka pemasang Android
   (`PackageInstaller`). Versi baru cukup dibuat sebagai Release dengan tag
-  versi (contoh `android-v1.0.1`).
-- HTTP/HTTPS memakai klien kecil + rustls (`ring`), tanpa runtime async.
+  versi (contoh `android-v1.1.1`).
 
-Build APK (arm64-v8a):
+Build APK (satu APK untuk semua perangkat, tanpa NDK/Rust):
 
 ```bash
-rustup target add aarch64-linux-android
 export ANDROID_HOME=/path/ke/android-sdk
-export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
+export JAVA_HOME=/path/ke/jdk17
+export PATH="$JAVA_HOME/bin:$PATH"
 ./android/build.sh
 ```
 
-Hasil: `android/build-output/MovieCine-v1.0.0-arm64.apk`. Keystore rilis
+Hasil: `android/build-output/MovieCine-v1.1.0.apk`. Keystore rilis
 disimpan di repo privat `mr-nicky-dev/keystore` (`moviecine-release.jks` dan
 `keystore.properties`). Bila `~/.android/moviecine-release.jks` belum ada,
 `android/build.sh` mengambil keystore dan kredensialnya otomatis dari repo itu
@@ -106,9 +108,9 @@ Env yang bisa diatur: `KEYSTORE`, `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS`,
 
 ### Yang sudah diuji (Android)
 
-- Build Rust `aarch64-linux-android` + APK + tanda tangan `apksigner`.
-- Pemeriksaan isi APK (manifest, `lib/arm64-v8a/libmain.so`, `classes.dex`,
-  ikon) dengan `aapt2 dump badging`.
+- Build APK Java dengan `javac` + `d8` + `aapt2` + `zipalign` + `apksigner`.
+- Pemeriksaan isi APK (`aapt2 dump badging`, `classes.dex`, asset subtitle,
+  ikon).
 
 ### Yang belum diuji (Android)
 
