@@ -1713,13 +1713,39 @@ body.player-open .player-content { min-height: 100vh; }
 }
 
 @media (max-width: 720px) {
-  .account-btn { margin-left: auto; padding: 8px 11px; }
+  .account-btn { margin-left: auto; padding: 8px 11px; font-size: 0.82rem; }
   .theme-dots { margin-left: 0; }
-  .account-btn span { max-width: 92px; }
+  .account-btn span { max-width: 96px; }
 }
-@media (max-width: 460px) {
-  .account-btn { padding: 8px 10px; }
-  .account-btn span { display: none; }
+@media (max-width: 600px) {
+  /* Bottom bar already has the theme button, so free the top bar for login. */
+  .theme-dots { display: none; }
+  .account-btn { margin-left: auto; }
+}
+@media (max-width: 380px) {
+  .account-btn { padding: 7px 9px; gap: 5px; font-size: 0.78rem; }
+  .account-btn svg { width: 16px; height: 16px; flex-basis: 16px; }
+}
+
+/* Mobile login modal becomes a bottom sheet */
+@media (max-width: 720px) {
+  .auth-modal { align-items: flex-end; padding: 0; }
+  .auth-card {
+    width: 100%;
+    max-height: calc(100vh - 28px);
+    padding: 22px 18px calc(18px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    animation: authSheetIn 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .auth-card h2 { font-size: 1.32rem; }
+  .auth-sub { font-size: 0.86rem; margin-bottom: 14px; }
+}
+@keyframes authSheetIn {
+  from { opacity: 0; transform: translateY(36px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* ==========================================================================

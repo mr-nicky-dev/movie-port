@@ -905,6 +905,9 @@ document.getElementById("bottom-nav").addEventListener("click", (event) => {
     showContinue();
   } else if (what === "theme") {
     cycleTheme();
+  } else if (what === "profile") {
+    setBottomActive("profile");
+    openAuthModal();
   }
 });
 
@@ -1093,6 +1096,7 @@ function openAuthModal() {
 function closeAuthModal() {
   const modal = document.getElementById("auth-modal");
   if (modal) modal.hidden = true;
+  if (!state.current) setBottomActive("home");
 }
 
 async function submitAuth(event) {
