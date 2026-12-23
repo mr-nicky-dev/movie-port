@@ -12,6 +12,25 @@ const state = {
   lastPayload: null,
 };
 
+/* hls.js is large (~625 KB), so load it only when a player opens. */
+let hlsScriptPromise = null;
+function ensureHls() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (hlsScriptPromise) return hlsScriptPromise;
+  hlsScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/hls.min.js";
+    script.async = true;
+    script.onload = () => resolve(window.Hls);
+    script.onerror = () => {
+      hlsScriptPromise = null;
+      reject(new Error("Gagal memuat pemutar HLS"));
+    };
+    document.head.appendChild(script);
+  });
+  return hlsScriptPromise;
+}
+
 const THEMES = [
   { id: "default", name: "Merah" },
   { id: "ocean", name: "Biru" },
@@ -401,32 +420,46 @@ function openPlayer(detail, ep) {
     });
   };
 
-  if (window.Hls && window.Hls.isSupported()) {
-    const hls = new window.Hls({
-      maxBufferLength: 30,
-      backBufferLength: 30,
-      startPosition: resumeAt > 5 ? resumeAt : -1,
-    });
-    state.hls = hls;
-    state.current.hls = hls;
-    hls.loadSource(ep.stream);
-    hls.attachMedia(video);
-    hls.on(window.Hls.Events.MANIFEST_PARSED, onReady);
-    hls.on(window.Hls.Events.ERROR, (_, data) => {
-      if (!data || !data.fatal) return;
-      if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
-        showStatus("Stream terputus, mencoba lagi...");
-        try { hls.startLoad(); } catch (_) { /* ignore */ }
-      } else {
-        showStatus("Stream gagal dimuat. Coba lagi.");
-        try { hls.destroy(); } catch (_) { /* ignore */ }
-      }
-    });
+  const startPlayback = () => {
+    if (!state.current || state.current.video !== video) return;
+    if (window.Hls && window.Hls.isSupported()) {
+      const hls = new window.Hls({
+        maxBufferLength: 30,
+        backBufferLength: 30,
+        startPosition: resumeAt > 5 ? resumeAt : -1,
+      });
+      state.hls = hls;
+      state.current.hls = hls;
+      hls.loadSource(ep.stream);
+      hls.attachMedia(video);
+      hls.on(window.Hls.Events.MANIFEST_PARSED, onReady);
+      hls.on(window.Hls.Events.ERROR, (_, data) => {
+        if (!data || !data.fatal) return;
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+          showStatus("Stream terputus, mencoba lagi...");
+          try { hls.startLoad(); } catch (_) { /* ignore */ }
+        } else {
+          showStatus("Stream gagal dimuat. Coba lagi.");
+          try { hls.destroy(); } catch (_) { /* ignore */ }
+        }
+      });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = ep.stream;
+      video.addEventListener("loadedmetadata", onReady, { once: true });
+    } else {
+      showStatus("Browser ini tidak mendukung pemutar HLS.");
+    }
+  };
+
+  if (window.Hls) {
+    startPlayback();
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-    video.src = ep.stream;
-    video.addEventListener("loadedmetadata", onReady, { once: true });
+    startPlayback();
   } else {
-    showStatus("Browser ini tidak mendukung pemutar HLS.");
+    showStatus("Memuat pemutar...");
+    ensureHls()
+      .then(startPlayback)
+      .catch(() => showStatus("Gagal memuat pemutar HLS."));
   }
 
   video.addEventListener("timeupdate", () => {
@@ -465,11 +498,13 @@ function setView(_name) {
   /* Reserved for future hash routing. */
 }
 
-function cardHtml(item) {
+function cardHtml(item, index = 0) {
+  const stagger = Math.min(index, 9);
   return `
-    <button class="card" type="button" data-detail="${esc(item.id)}">
+    <button class="card" type="button" style="--i:${stagger}" data-detail="${esc(item.id)}">
       <div class="card-poster">
-        ${item.pic ? `<img src="${esc(item.pic)}" alt="${esc(item.name)}" loading="lazy" onerror="this.style.display='none'">` : "🎬"}
+        ${item.pic ? `<img src="${esc(item.pic)}" alt="${esc(item.name)}" loading="lazy" decoding="async" onerror="this.style.display='none'">` : "🎬"}
+        <span class="card-glass" aria-hidden="true"></span>
       </div>
       <div class="card-title">${esc(item.name)}</div>
       <div class="card-sub">${esc(item.year || "Film / Serial")}</div>
@@ -481,7 +516,7 @@ function gridHtml(items) {
   if (!items || !items.length) {
     return `<div class="empty">Tidak ada hasil.</div>`;
   }
-  return `<div class="grid">${items.map(cardHtml).join("")}</div>`;
+  return `<div class="grid">${items.map((item, i) => cardHtml(item, i)).join("")}</div>`;
 }
 
 function continueCardHtml(item) {
@@ -787,6 +822,30 @@ document.getElementById("theme-dots").addEventListener("click", (event) => {
 searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   doSearch(searchInput.value);
+});
+
+/* Pointer-follow glass highlight for film cards (rAF-throttled, mouse only). */
+const hoverPointer = window.matchMedia && window.matchMedia("(hover: hover)").matches;
+let glassPointerRaf = 0;
+app.addEventListener("pointermove", (event) => {
+  if (!hoverPointer || event.pointerType === "touch") return;
+  const card = event.target.closest(".card");
+  if (!card || glassPointerRaf) return;
+  const x = event.clientX;
+  const y = event.clientY;
+  glassPointerRaf = requestAnimationFrame(() => {
+    glassPointerRaf = 0;
+    const rect = card.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    card.style.setProperty("--mx", `${(((x - rect.left) / rect.width) * 100).toFixed(1)}%`);
+    card.style.setProperty("--my", `${(((y - rect.top) / rect.height) * 100).toFixed(1)}%`);
+  });
+});
+app.addEventListener("pointerout", (event) => {
+  const card = event.target.closest(".card");
+  if (!card || (event.relatedTarget && card.contains(event.relatedTarget))) return;
+  card.style.removeProperty("--mx");
+  card.style.removeProperty("--my");
 });
 
 app.addEventListener("click", (event) => {

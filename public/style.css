@@ -206,6 +206,9 @@ button { cursor: pointer; }
   text-align: left;
   color: inherit;
   min-width: 0;
+  /* Skip layout/paint work for cards far outside the viewport. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 290px;
 }
 .card-poster {
   position: relative;
@@ -214,26 +217,61 @@ button { cursor: pointer; }
   border-radius: var(--radius);
   overflow: hidden;
   background: linear-gradient(145deg, #252536, #12121a);
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 0.25s ease, border-color 0.2s ease;
   display: flex;
   align-items: center;
   justify-content: center;
   color: rgba(255, 255, 255, 0.2);
   font-size: 2rem;
   font-weight: 900;
+  transform: translateZ(0);
 }
 .card-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card:hover .card-poster { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55); }
+.card-glass {
+  position: absolute;
+  top: -30%;
+  left: 0;
+  width: 55%;
+  height: 160%;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0.34) 50%, rgba(255, 255, 255, 0) 75%);
+  transform: translateX(-170%) skewX(-14deg);
+  opacity: 0;
+  transition: transform 0.7s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease;
+  mix-blend-mode: screen;
+}
+.card:hover .card-poster,
+.card:focus-visible .card-poster {
+  transform: translateY(-5px) scale(1.015);
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.5),
+    0 0 26px var(--glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+}
+.card:hover .card-glass,
+.card:focus-visible .card-glass,
+.card:active .card-glass {
+  transform: translateX(300%) skewX(-14deg);
+  opacity: 1;
+}
+.card:focus-visible { outline: none; }
+.card:focus-visible .card-poster { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.card:active .card-poster { transform: translateY(-2px) scale(0.985); }
 .card:hover .card-poster::after {
   content: "▶";
   position: absolute;
   inset: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 2.1rem;
   color: #fff;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(4px);
 }
 .card-title {
   margin-top: 9px;
@@ -1188,7 +1226,7 @@ body, .topbar, .search-form input, .continue-card, .episode-card,
   --glass-tint: rgba(26, 6, 10, 0.38);
   --glass-tint-strong: rgba(18, 4, 8, 0.56);
   --glass-border: rgba(255, 255, 255, 0.24);
-  --glass-blur: blur(22px) saturate(190%) brightness(1.05);
+  --glass-blur: blur(16px) saturate(185%) brightness(1.04);
   --glass-sheen: linear-gradient(118deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 14%, rgba(255, 255, 255, 0) 36%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.09) 100%);
   --glass-bg: var(--glass-sheen), radial-gradient(120% 90% at 12% 0%, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 40%), linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.12)), var(--glass-tint);
   --glass-bg-strong: var(--glass-sheen), radial-gradient(120% 90% at 12% 0%, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0) 40%), linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.16)), var(--glass-tint-strong);
@@ -1242,7 +1280,6 @@ body {
     radial-gradient(900px 540px at 88% 4%, var(--aurora-2), transparent 55%),
     radial-gradient(1000px 700px at 50% 112%, var(--aurora-3), transparent 62%),
     var(--bg);
-  background-attachment: fixed;
 }
 
 /* Top bar */
@@ -1266,13 +1303,10 @@ body {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 14px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(18px) saturate(160%);
 }
 .search-form input {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.18);
 }
 .search-form input:focus {
@@ -1286,8 +1320,6 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.24);
   color: var(--on-accent);
   box-shadow: var(--accent-shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
   transition: transform 0.15s ease, filter 0.2s ease, box-shadow 0.2s ease;
 }
 .primary-btn:hover, .search-form button:hover, .next-chip:hover {
@@ -1300,8 +1332,6 @@ body {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: 14px;
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .chip-btn:hover, .secondary-btn:hover, .ghost-btn:hover {
@@ -1333,8 +1363,7 @@ body {
   border: 1px solid var(--glass-border);
   border-radius: 16px;
   background: var(--glass-bg);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 .card-poster::before {
   content: "";
@@ -1342,20 +1371,20 @@ body {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, transparent 26%, transparent 74%, rgba(255, 255, 255, 0.05) 100%);
+  background:
+    radial-gradient(140px circle at var(--mx, 25%) var(--my, 0%), rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, transparent 26%, transparent 74%, rgba(255, 255, 255, 0.05) 100%);
+  opacity: 0.7;
+  transition: opacity 0.25s ease;
 }
-.card:hover .card-poster {
-  border-color: rgba(255, 255, 255, 0.32);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5), 0 0 30px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-.card:hover .card-poster::after { z-index: 3; background: linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.45)); }
+.card:hover .card-poster::before,
+.card:focus-visible .card-poster::before { opacity: 1; }
+.card:hover .card-poster::after { z-index: 5; background: linear-gradient(180deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.42)); }
 
 .continue-card {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: 18px;
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-shadow);
 }
 .continue-card:hover {
@@ -1368,8 +1397,6 @@ body {
 .channel-chip, .season-pill, .tag-pill, .score {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 .channel-chip:hover, .season-pill:hover {
@@ -1404,8 +1431,6 @@ body {
   border: 1px solid var(--glass-border);
   border-radius: 16px;
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .episode-card:hover {
@@ -1534,11 +1559,6 @@ body.player-open .player-content { min-height: 100vh; }
 /* ==========================================================================
    Liquid glass motion / animations
    ========================================================================== */
-@keyframes auroraDrift {
-  0%   { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
-  50%  { background-position: 12% 8%, 86% 12%, 46% 90%, 0 0; }
-  100% { background-position: 22% 2%, 76% 16%, 38% 94%, 0 0; }
-}
 @keyframes glassEnter {
   from { opacity: 0; transform: translateY(22px) scale(0.985); filter: blur(8px); }
   to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
@@ -1573,10 +1593,6 @@ body.player-open .player-content { min-height: 100vh; }
   50%      { box-shadow: 0 8px 18px rgba(0, 0, 0, 0.26), 0 0 26px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.68); }
 }
 
-body {
-  background-size: 180% 180%;
-  animation: auroraDrift 20s ease-in-out infinite alternate;
-}
 
 /* Moving specular shimmer on the top bar and mobile bottom bar */
 .topbar, .bottom-nav { position: sticky; }
@@ -1622,14 +1638,14 @@ body {
 .continue-card:nth-child(2) { animation-delay: 0.06s; }
 .continue-card:nth-child(3) { animation-delay: 0.12s; }
 .continue-card:nth-child(4) { animation-delay: 0.18s; }
-.grid .card { animation: fadeUp 0.48s ease both; }
-.grid .card:nth-child(1) { animation-delay: 0.02s; }
-.grid .card:nth-child(2) { animation-delay: 0.05s; }
-.grid .card:nth-child(3) { animation-delay: 0.08s; }
-.grid .card:nth-child(4) { animation-delay: 0.11s; }
-.grid .card:nth-child(5) { animation-delay: 0.14s; }
-.grid .card:nth-child(6) { animation-delay: 0.17s; }
-.grid .card:nth-child(n + 7) { animation-delay: 0.2s; }
+@keyframes glassCardIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.965); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.grid .card {
+  animation: glassCardIn 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
 .channel-chip { animation: popIn 0.4s ease both; }
 
 /* Detail entrance */
