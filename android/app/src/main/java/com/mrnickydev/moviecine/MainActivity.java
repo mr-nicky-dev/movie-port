@@ -8,7 +8,9 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -23,12 +25,15 @@ import java.io.File;
 
 /** Loads the hosted MovieCine site directly in a WebView with native update and Google login. */
 public class MainActivity extends Activity {
-    public static final String VERSION_NAME = "1.3.3";
+    public static final String VERSION_NAME = "1.3.4";
     private static final String APP_URL = "https://movie.nickystore.my.id/";
     private static final String APP_HOST = "movie.nickystore.my.id";
 
     private static final String AUTH_PREFS = "moviecine_native_auth";
     private WebView webView;
+    private FrameLayout root;
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
     private String pendingToken;
     private String pendingUser;
     private int authRetry = 0;
@@ -56,7 +61,25 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setUserAgentString(s.getUserAgentString() + " MovieCineApp/" + VERSION_NAME);
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreenView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                fullscreenView = view;
+                fullscreenCallback = callback;
+                root.addView(view, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                webView.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                exitFullscreen();
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -79,7 +102,11 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(new AppBridge(), "MovieCineApp");
-        setContentView(webView);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#000000"));
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
 
         handleAuthIntent(getIntent());
         restorePendingAuth();
@@ -241,8 +268,27 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void exitFullscreen() {
+        if (fullscreenView == null) return;
+        try {
+            root.removeView(fullscreenView);
+        } catch (Exception ignored) { /* ignore */ }
+        fullscreenView = null;
+        if (webView != null) webView.setVisibility(View.VISIBLE);
+        if (fullscreenCallback != null) {
+            try {
+                fullscreenCallback.onCustomViewHidden();
+            } catch (Exception ignored) { /* ignore */ }
+            fullscreenCallback = null;
+        }
+    }
+
     @Override
     public void onBackPressed() {
+        if (fullscreenView != null) {
+            exitFullscreen();
+            return;
+        }
         if (webView == null) {
             super.onBackPressed();
             return;
@@ -268,6 +314,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        exitFullscreen();
         if (webView != null) {
             webView.destroy();
             webView = null;

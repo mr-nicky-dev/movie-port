@@ -1549,6 +1549,21 @@ function profileLoginHtml() {
         </button>
         <button class="auth-switch" id="auth-switch" type="button">Belum punya akun? Daftar sekarang</button>
       </form>
+      ${(() => {
+        const guestItems = sortProgressNewestFirst(
+          mergeProgressRecords([]).filter(
+            (r) => r && r.vod_id && r.episode && r.device !== CLOUD_RECORD_DEVICE
+          )
+        );
+        if (!guestItems.length) return "";
+        return `
+          <div class="section-head profile-history-head">
+            <h2>Riwayat Tontonan</h2>
+            <span class="hint">${guestItems.length} judul • perangkat ini</span>
+          </div>
+          <div class="profile-history">${guestItems.map(historyCardHtml).join("")}</div>
+        `;
+      })()}
       ${levelCardHtml()}
       ${androidCardHtml()}
     </section>

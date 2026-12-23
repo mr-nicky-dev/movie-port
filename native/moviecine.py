@@ -856,7 +856,33 @@ class CloudStore:
                 "completed BOOLEAN NOT NULL DEFAULT FALSE, vod_name TEXT, pic TEXT, episode_title TEXT, "
                 "updated BIGINT NOT NULL, PRIMARY KEY (user_id, vod_id, episode))"
             )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS mc_auth_attempts ("
+                "ip TEXT NOT NULL, attempted_at BIGINT NOT NULL)"
+            )
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS mc_auth_attempts_ip_idx "
+                "ON mc_auth_attempts (ip, attempted_at)"
+            )
             self._schema_ready = True
+
+    @staticmethod
+    def _throttle_auth(cur, ip):
+        """Shared login/register rate limit across server instances."""
+        if not ip:
+            return
+        now = int(time.time())
+        cur.execute("DELETE FROM mc_auth_attempts WHERE attempted_at < %s", (now - 3600,))
+        cur.execute(
+            "SELECT COUNT(*) FROM mc_auth_attempts WHERE ip = %s AND attempted_at > %s",
+            (ip, now - 600),
+        )
+        if cur.fetchone()[0] >= 25:
+            raise CloudError("Terlalu banyak percobaan masuk. Coba lagi beberapa menit.", 429)
+        cur.execute(
+            "INSERT INTO mc_auth_attempts (ip, attempted_at) VALUES (%s, %s)",
+            (ip[:64], now),
+        )
 
     @staticmethod
     def _hash_password(password, salt=None):
@@ -888,7 +914,7 @@ class CloudStore:
         )
         return token
 
-    def register(self, payload):
+    def register(self, payload, ip=""):
         username = self._clean_username(payload)
         password = self._clean_password(payload)
         salt, digest = self._hash_password(password)
@@ -896,6 +922,7 @@ class CloudStore:
         try:
             with conn, conn.cursor() as cur:
                 self._prepare(cur)
+                self._throttle_auth(cur, ip)
                 try:
                     cur.execute(
                         "INSERT INTO mc_users (username, pw_salt, pw_hash, created_at) "
@@ -916,7 +943,7 @@ class CloudStore:
         finally:
             conn.close()
 
-    def login(self, payload):
+    def login(self, payload, ip=""):
         username = str((payload or {}).get("username") or "").strip().lower()
         password = str((payload or {}).get("password") or "")
         if not username or not password:
@@ -925,6 +952,7 @@ class CloudStore:
         try:
             with conn, conn.cursor() as cur:
                 self._prepare(cur)
+                self._throttle_auth(cur, ip)
                 cur.execute(
                     "SELECT id, pw_salt, pw_hash FROM mc_users WHERE username = %s", (username,)
                 )
@@ -1145,7 +1173,8 @@ class WebApp:
         "/": ("index.html", "text/html; charset=utf-8"),
         "/app.js": ("app.js", "application/javascript; charset=utf-8"),
         "/style.css": ("style.css", "text/css; charset=utf-8"),
-        "/hls.min.js": ("hls.min.js", "application/javascript; charset=utf-8"),
+                    "/hls.min.js": ("hls.min.js", "application/javascript; charset=utf-8"),
+        "/auth-return.js": ("auth-return.js", "application/javascript; charset=utf-8"),
         "/logo.svg": ("logo.svg", "image/svg+xml; charset=utf-8"),
         "/favicon.svg": ("favicon.svg", "image/svg+xml; charset=utf-8"),
     }
@@ -1296,7 +1325,6 @@ class WebApp:
         safe_link = html_lib.escape(deep_link, quote=True)
         safe_title = html_lib.escape(str(title), quote=True)
         safe_message = html_lib.escape(str(message), quote=True)
-        safe_script_link = json.dumps(deep_link).replace("</", "<\\/")
         html = (
             "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -1308,10 +1336,10 @@ class WebApp:
             "h1{margin:0 0 8px;font-size:1.35rem}p{margin:0 0 18px;color:#b9b9c9;line-height:1.5}"
             "a{display:inline-block;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:800;"
             "color:#fff;background:linear-gradient(135deg,#ff5661,#e50914 52%,#9e060f)}"
-            "</style></head><body><div class=\"card\">"
+            f"</style></head><body data-link=\"{safe_link}\"><div class=\"card\">"
             f"<h1>{safe_title}</h1><p>{safe_message}</p>"
             f"<a href=\"{safe_link}\">Buka Aplikasi MovieCine</a>"
-            f"<script>setTimeout(function(){{window.location.href={safe_script_link};}},150);</script>"
+            "<script src=\"/auth-return.js\"></script>"
             "</div></body></html>"
         ).encode("utf-8")
         handler.send_response(200)
@@ -2093,9 +2121,9 @@ class WebApp:
                         self.auth_attempts.clear()
                         self.auth_attempts[ip] = recent
             if path == "/api/auth/register":
-                _send_json(handler, self.cloud.register(payload))
+                _send_json(handler, self.cloud.register(payload, ip=ip))
             elif path == "/api/auth/login":
-                _send_json(handler, self.cloud.login(payload))
+                _send_json(handler, self.cloud.login(payload, ip=ip))
             elif path == "/api/auth/logout":
                 self.cloud.logout(token)
                 _send_json(handler, {"ok": True})
