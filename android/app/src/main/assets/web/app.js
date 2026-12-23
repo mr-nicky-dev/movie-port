@@ -155,6 +155,23 @@ function buildProgressPayload(completed) {
 
 const PROGRESS_STORE_KEY = "moviecine-progress";
 const AUTH_KEY = "moviecine-auth";
+const DEVICE_KEY = "moviecine-device-id";
+const CLOUD_RECORD_DEVICE = "__cloud__";
+
+function loadDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      const rand = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      id = "dev-" + rand;
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch (_) {
+    return "dev-local";
+  }
+}
+const DEVICE_ID = loadDeviceId();
 /* APK WebView sekarang memuat situs langsung, jadi API cukup pakai URL relatif. */
 const CLOUD_BASE = "";
 let auth = loadAuth();
@@ -237,6 +254,7 @@ function saveLocalProgress(payload) {
       duration: Math.round(duration * 100) / 100,
       completed,
       updated: Math.floor(Date.now() / 1000),
+      device: DEVICE_ID,
     };
     for (const field of ["vod_name", "pic", "episode_title"]) {
       if (payload[field] != null) rec[field] = String(payload[field]);
@@ -391,7 +409,13 @@ function cacheCloudToLocal(items) {
       if (!r || !r.vod_id || !r.episode) return;
       const key = localProgressKey(r.vod_id, r.episode);
       const cur = local[key];
-      if (!cur || (r.updated || 0) >= (cur.updated || 0)) local[key] = r;
+      if (cur && (!cur.device || cur.device === DEVICE_ID)) {
+        /* Keep this device's own position; cloud is for shared history only. */
+        return;
+      }
+      if (!cur || (r.updated || 0) >= (cur.updated || 0)) {
+        local[key] = { ...r, device: CLOUD_RECORD_DEVICE };
+      }
     });
     const ordered = sortProgressNewestFirst(Object.values(local)).slice(0, 100);
     const trimmed = {};
@@ -581,6 +605,7 @@ function setSubtitleMode(enabled) {
     overlay.classList.toggle("hidden-sub", !enabled);
     if (!enabled) overlay.textContent = "";
   }
+  if (typeof cur.updateSubtitle === "function") cur.updateSubtitle();
   const btn = document.getElementById("sub-toggle");
   if (btn) {
     btn.classList.toggle("active", enabled);
@@ -600,7 +625,10 @@ function openPlayer(detail, ep) {
   state.detail = detail;
   const idx = detail.episodes.findIndex((e) => e.episode === ep.episode);
   const nextEp = idx >= 0 && idx + 1 < detail.episodes.length ? detail.episodes[idx + 1] : null;
-  const saved = ep.progress || null;
+  /* Resume only from this device's own record. Progress from another device
+     stays in history/cloud, but must not move this device's playback or subs. */
+  const localRec = loadLocalProgress()[localProgressKey(detail.id, ep.episode)] || null;
+  const saved = localRec && (!localRec.device || localRec.device === DEVICE_ID) ? localRec : null;
   const resumeAt =
     saved && !saved.completed && saved.position > 5 ? Number(saved.position) || 0 : 0;
   const totalDuration = ep.duration_seconds || (saved && saved.duration) || 0;
@@ -749,22 +777,46 @@ function openPlayer(detail, ep) {
     }
     if (subOverlay) subOverlay.style.visibility = nativeFs ? "hidden" : "";
   };
+  state.current.updateSubtitle = updateSubOverlay;
   document.addEventListener("fullscreenchange", fullscreenHandler);
   document.addEventListener("webkitfullscreenchange", fullscreenHandler);
   video.addEventListener("webkitbeginfullscreen", fullscreenHandler);
   video.addEventListener("webkitendfullscreen", fullscreenHandler);
+
+  let subRaf = 0;
+  const subtitleTick = () => {
+    if (!state.current || state.current.video !== video) {
+      subRaf = 0;
+      return;
+    }
+    updateSubOverlay();
+    if (!video.paused && !document.hidden) {
+      subRaf = requestAnimationFrame(subtitleTick);
+    } else {
+      subRaf = 0;
+    }
+  };
+  const kickSubtitleTick = () => {
+    if (!state.current || state.current.video !== video) return;
+    if (!subRaf) subRaf = requestAnimationFrame(subtitleTick);
+  };
+  video.addEventListener("play", kickSubtitleTick);
+  video.addEventListener("playing", kickSubtitleTick);
+  video.addEventListener("seeked", updateSubOverlay);
+  video.addEventListener("timeupdate", updateSubOverlay);
+  video.addEventListener("loadedmetadata", updateSubOverlay);
+  video.addEventListener("pause", updateSubOverlay);
+  video.addEventListener("ended", updateSubOverlay);
+  document.addEventListener("visibilitychange", kickSubtitleTick);
   state.current.cleanup = () => {
     document.removeEventListener("fullscreenchange", fullscreenHandler);
     document.removeEventListener("webkitfullscreenchange", fullscreenHandler);
+    document.removeEventListener("visibilitychange", kickSubtitleTick);
+    if (subRaf) cancelAnimationFrame(subRaf);
+    subRaf = 0;
   };
 
-  const subtitleTick = () => {
-    if (!state.current || state.current.video !== video) return;
-    updateSubOverlay();
-    requestAnimationFrame(subtitleTick);
-  };
   loadSubs();
-  requestAnimationFrame(subtitleTick);
 
   const hideStatus = () => {
     status.classList.add("hidden");
@@ -1604,7 +1656,9 @@ async function submitAuth(event) {
 
 async function syncLocalToCloud(silent, rerender = true) {
   if (!auth) return;
-  const localItems = Object.values(loadLocalProgress());
+  const localItems = Object.values(loadLocalProgress()).filter(
+    (r) => r && r.device !== CLOUD_RECORD_DEVICE
+  );
   try {
     const res = await api(cloudUrl("/api/progress/sync"), {
       method: "POST",
